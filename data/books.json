@@ -6386,7 +6386,7 @@
 {"id":"the-glassmaker-chevalier","title":"The Glassmaker","author":"Tracy Chevalier","genres":["Historical Fiction"],"rating":3.93,"ratings":49138,"isbn":"9780525558279","gr":"202167720","cover":14605214,"cv":"14605214","day":"2024-06-18","tags":["Magical Realism"],"cc":"1c4857"},
 {"id":"the-art-of-avoiding-your-werewolf-glass","title":"The Art of Avoiding Your Werewolf","author":"Lola Glass","genres":["Fantasy","Romance"],"rating":3.78,"ratings":10122,"gr":"205879799","cv":"g205879799","day":"2024-02-21","tags":["Vampires","Paranormal Romance","Paranormal"],"cc":"814160"},
 {"id":"mademoiselle-le-sleuth-tuohy","title":"Mademoiselle le Sleuth","author":"Theasa Tuohy","genres":["Mystery & Thriller","Literary Fiction"],"rating":4.31,"ratings":12172,"isbn":"9798985077148","gr":"220768368","cover":15224739,"cv":"15224739","day":"2024-11-12","tags":["Cozy Mystery"],"cc":"6e5649"},
-{"title":"The Stand","author":"Stephen  King","genres":["Horror"],"rating":4.35,"ratings":871617,"gr":"149267","id":"the-stand-king"},
-{"title":"The Battle of the Labyrinth","author":"Rick Riordan","genres":["Children & Middle Grade"],"rating":4.42,"ratings":1272708,"gr":"2120932","id":"the-battle-of-the-labyrinth-riordan","cv":"g2120932","cc":"7e2f26"},
-{"title":"The Coworker","author":"Freida McFadden","genres":["Mystery & Thriller"],"rating":3.72,"ratings":682284,"gr":"123423832","id":"the-coworker-mcfadden"}
+{"id":"the-stand-king","title":"The Stand","author":"Stephen  King","genres":["Horror"],"rating":4.35,"ratings":871617,"gr":"149267","cv":"g149267","cc":"987451"},
+{"id":"the-battle-of-the-labyrinth-riordan","title":"The Battle of the Labyrinth","author":"Rick Riordan","genres":["Children & Middle Grade"],"rating":4.42,"ratings":1272708,"gr":"2120932","cv":"g2120932","cc":"7e2f26"},
+{"id":"the-coworker-mcfadden","title":"The Coworker","author":"Freida McFadden","genres":["Mystery & Thriller"],"rating":3.72,"ratings":682284,"gr":"123423832","cv":"g123423832","cc":"466272"}
 ]
