@@ -5,6 +5,7 @@
    User scores come a title at a time from each title's user-review stats, the
    only place that says how many people rated it. */
 import { get, log, loadCache, saveCache, fold } from './lib.mjs';
+import { isRT, named } from './rottentomatoes.mjs';
 
 /* The public key metacritic.com's front end sends with every request. */
 const KEY = '1MOZgmNFxvmljaQR1X9KAij9Mo4xAY3u';
@@ -65,7 +66,7 @@ export async function crawlFinder(type, { fromYear = 1910, budgetMin = 30 } = {}
  * the IMDb id Metacritic embeds in its own artwork, the slug Wikidata
  * records, then a unique title + year match.
  */
-export function matchScreen(titles, mcRows, wikidata, kindPrefix) {
+export function matchScreen(titles, mcRows, wikidata, kindPrefix, owners = {}) {
   const byImdb = new Map(), bySlug = new Map(), byKey = new Map();
   for (const r of mcRows) {
     if (r.imdb) byImdb.set(r.imdb, r);
@@ -87,17 +88,65 @@ export function matchScreen(titles, mcRows, wikidata, kindPrefix) {
     const wd = wikidata[t.id];
     const slug = wd?.mc ? wd.mc.replace(new RegExp(`^${kindPrefix}/`), '').replace(/\/.*$/, '') : null;
     const r = slug && bySlug.get(slug);
-    if (r && !used.has(r.mcId)) claim(t, r, 'wikidata');
+    if (r && !used.has(r.mcId) && !notOwn(owners, t.id, r.slug)) claim(t, r, 'wikidata');
   }
   // Title matching only for films: TV seasons are separate Metacritic entries with
   // their own names, so a title match can attach one season's score to another show.
   if (kindPrefix !== 'movie') return result;
   for (const t of titles) {
     if (result.has(t.id) || !t.year) continue;
-    const cands = (byKey.get(fold(t.title)) || []).filter((r) => !used.has(r.mcId) && Math.abs((r.year || 0) - t.year) <= 1);
+    const cands = (byKey.get(fold(t.title)) || []).filter((r) => !used.has(r.mcId) && !notOwn(owners, t.id, r.slug) && Math.abs((r.year || 0) - t.year) <= 1);
     if (cands.length === 1) claim(t, cands[0], 'title');
   }
   return result;
+}
+
+/* Wikidata's link and a name with its year can both lead to a namesake's page: Canada's Heartland
+   had a hospital drama's score, and Jason Statham's Chaos the 1 of a horror film from the same
+   year. Each title's own page on Metacritic gives its IMDb id, so that is asked, once per address. */
+
+/** Whether a title's page at this address was found to be another title's, or its own. */
+export const notOwn = (owners, id, slug) => Boolean(slug) && owners[id]?.slug === slug && owners[id].own === false;
+export const isOwned = (owners, id, slug) => Boolean(slug) && owners[id]?.slug === slug && owners[id].own === true;
+
+/** Whether a page is this title's: it has our IMDb id, or none and nothing speaks against it, or (as
+    IMDb has some titles twice) another id but our name and our people or month. */
+export const isOwn = (page, t) => page.imdb === t.id || (page.imdb ? named(page, t) && isRT(page, t) === true : isRT(page, t) !== false);
+
+/** What a film's or series' page says of it: its IMDb id, and what isRT needs. Null: no such page. */
+export async function pageOf(kind, slug) {
+  const i = (await get(`${PAGE}/${kind}/${slug}/web?apiKey=${KEY}`, { paceMs: 700 }))?.components?.[0]?.data?.item;
+  if (!i) return null;
+  const names = (l) => (l || []).map((p) => p?.name).filter(Boolean);
+  const day = typeof i.releaseDate === 'string' ? i.releaseDate.slice(0, 10) : null;
+  return {
+    imdb: i.imdbId || null, title: i.title || '', year: Number((day || '').slice(0, 4)) || i.premiereYear || null,
+    about: { cast: names(i.production?.cast), crew: names(i.production?.crew), day, genres: names(i.genres) },
+  };
+}
+
+/**
+ * Ask whose page each title's address is, in the order given, skipping those already asked.
+ * titles: [{ id, kind, slug, and what isRT needs }]. Cache mc-own: { id: { slug, own, at } }, own
+ * null where there is no such page.
+ */
+export async function checkOwners(titles, { budgetMin = 20, cacheName = 'mc-own' } = {}) {
+  const cache = loadCache(cacheName), deadline = Date.now() + budgetMin * 60e3;
+  const todo = titles.filter((t) => cache[t.id]?.slug !== t.slug);
+  let done = 0, others = 0, failedRun = 0;
+  for (const t of todo) {
+    if (Date.now() > deadline) break;
+    let page;
+    try { page = await pageOf(t.kind, t.slug); failedRun = 0; }
+    catch (e) { log(`metacritic page ${t.kind}/${t.slug}: ${e.message}`); if (++failedRun >= 20) break; continue; }
+    const own = page && isOwn(page, t);
+    if (own === false) { others++; log(`metacritic: ${t.kind}/${t.slug} is ${page.title} (${page.year}), not ${t.title} (${t.year})`); }
+    cache[t.id] = { slug: t.slug, own, at: Date.now() };
+    if (++done % 200 === 0) saveCache(cacheName, cache);
+  }
+  saveCache(cacheName, cache);
+  log(`metacritic pages: ${done} of ${todo.length} asked whose they are, ${others} another title's`);
+  return cache;
 }
 
 /** One game's PC Metascore (falls back to the headline score). */

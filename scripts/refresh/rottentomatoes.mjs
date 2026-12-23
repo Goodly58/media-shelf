@@ -111,6 +111,11 @@ export function slugRT(title) {
 
 // Titles compared without spaces or punctuation: "Alien 3" and "Alien³", "Hara-Kiri" and "Harakiri".
 const same = (a, b) => fold(a).replace(/ /g, '') === fold(b).replace(/ /g, '');
+/** Whether a page is named after the title, or its original title: "Ghosts (2021)" is Ghosts. */
+export function named(page, t) {
+  const name = page.title.replace(/\s*\(\d{4}\)\s*$/, '');
+  return same(name, t.title) || same(name, t.original || '');
+}
 
 /** The addresses RT may have a title at, likeliest first: its name with its year, its name alone, a
     film's two words run together ("m/trollhunter"), its name without "The", with the underscore RT
@@ -156,14 +161,13 @@ export function isRT(r, t) {
   const apart = r.year ? Math.abs(r.year - t.year) : 0;
   if ((met >= (casts ? 2 : 1) && apart <= 2) || (met >= 3 && (t.kind === 'movies' || apart <= 4))) return true;
   const month = Boolean(day && t.day) && Math.abs(Date.parse(day) - Date.parse(t.day)) <= 31 * 864e5;
-  const name = r.title.replace(/\s*\(\d{4}\)\s*$/, ''), named = same(name, t.title) || same(name, t.original || '');
   // With the same name and month too, nobody in common may be another season's cast (Medici) or
   // another series (the BBC's War of the Worlds and Canal+'s, weeks apart).
-  if (!met && casts) return month && named ? null : false;
+  if (!met && casts) return month && named(r, t) ? null : false;
   if (month) return true;
   // Cartoons often list nobody: there the name and the year have to do.
   const drawn = !cast.length && !crew.length && /anim/i.test(genres.join()) && (t.genres || []).includes('Animation');
-  return drawn && named && (r.year ? apart <= 2 : r.title.includes(`(${t.year})`)) ? true : null;
+  return drawn && named(r, t) && (r.year ? apart <= 2 : r.title.includes(`(${t.year})`)) ? true : null;
 }
 
 // The rule isRT follows: a score found by an older one is looked at again, and so is a link it turned

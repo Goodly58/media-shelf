@@ -15,7 +15,7 @@ import path from 'node:path';
 import { loadCache, saveCache, readData, writeData, writeMeta, writeBackups, writeEpisodes, writeCredits, compact, log, traffic, CACHE, EXCLUDED } from './lib.mjs';
 import { loadImdb, loadEpisodeGrid, loadCast } from './imdb.mjs';
 import { resolveWikidata, resolveSteam } from './wikidata.mjs';
-import { crawlAll, gameScore, refreshMcUsers } from './metacritic.mjs';
+import { crawlAll, gameScore, refreshMcUsers, matchScreen, checkOwners } from './metacritic.mjs';
 import { resolveImages, searchArticle } from './wikipedia.mjs';
 import { resolveCategories } from './categories.mjs';
 import { resolveTrailers } from './trailers.mjs';
@@ -152,6 +152,18 @@ await step('releases', async () => {
     { budgetMin: ONLY ? BUDGET : Math.min(15, BUDGET) });
 });
 
+// Each title with who made it and its first day, which tell its own page elsewhere from a namesake's.
+const known = () => {
+  const prev = new Map([...before.movies, ...before.shows].map((r) => [r.id, r]));
+  const cast = loadCache('imdb-cast', null) || { ...readCredits('movies'), ...readCredits('shows') }, releases = loadCache('tmdb-releases');
+  return selected().map((t) => ({
+    ...t, prev: prev.get(t.id), day: prev.get(t.id)?.day || releases[t.id]?.day,
+    who: [...(cast[t.id] || []).map((c) => c[0]), ...(t.directors || []), ...(prev.get(t.id)?.by || '').split(', ')],
+  }));
+};
+// Metacritic's address for a title, as Wikidata has it ("movie/blame", "tv/heartland/season-1").
+const mcLink = (link, prefix) => (link || '').startsWith(prefix + '/') ? link.slice(prefix.length + 1).replace(/\/.*$/, '') || null : null;
+
 /* ------------------------------------------------- slow rolling refreshes */
 const steamIds = () => {
   const pop = loadCache('steam-popular', []);
@@ -162,18 +174,12 @@ const steamIds = () => {
 await Promise.all([
   step('rt', async () => {
     const wd = loadCache('wikidata');
-    const prev = new Map([...before.movies, ...before.shows].map((r) => [r.id, r]));
     // Titles from last year on are read every week (their scores still move), the rest monthly.
     const from = new Date().getFullYear() - 1;
-    // With who made each title and its first day, which tell its own page from a namesake's.
-    const cast = loadCache('imdb-cast', null) || { ...readCredits('movies'), ...readCredits('shows') }, releases = loadCache('tmdb-releases');
-    const all = selected().map((t) => ({
-      ...t, rt: wd[t.id]?.rt, recent: t.year >= from, day: prev.get(t.id)?.day || releases[t.id]?.day,
-      who: [...(cast[t.id] || []).map((c) => c[0]), ...(t.directors || []), ...(prev.get(t.id)?.by || '').split(', ')],
-    }));
+    const all = known().map((t) => ({ ...t, rt: wd[t.id]?.rt, recent: t.year >= from }));
     const titles = all.filter((t) => t.rt)
       // never-checked first, then the recent ones, then the most popular
-      .sort((a, b) => (prev.get(a.id)?.rt != null) - (prev.get(b.id)?.rt != null) || b.recent - a.recent || b.votes - a.votes);
+      .sort((a, b) => (a.prev?.rt != null) - (b.prev?.rt != null) || b.recent - a.recent || b.votes - a.votes);
     // A catch-up run (--only) keeps to its budget: finding missing pages gets a quarter of it, and
     // whatever the reading leaves.
     const start = Date.now();
@@ -189,11 +195,7 @@ await Promise.all([
     // Metacritic user scores. Its listing has them without a count, so each title's own stats instead.
     // Films and series Metacritic has no Metascore for still have a page (and users) when Wikidata links one.
     const wd = loadCache('wikidata');
-    const slug = (r, prefix) => {
-      if (r.mcSlug) return r.mcSlug;
-      const w = wd[r.id]?.mc || '';
-      return w.startsWith(prefix + '/') ? w.slice(prefix.length + 1).replace(/\/.*$/, '') || null : null;
-    };
+    const slug = (r, prefix) => r.mcSlug || mcLink(wd[r.id]?.mc, prefix);
     // Each catalogue in order of popularity; rank is the share ahead, so a short budget covers each alike.
     const ranked = (rows, pop) => rows.slice().sort((a, b) => pop(b) - pop(a)).map((r, i, l) => [r, i / l.length]);
     const jobs = [
@@ -202,6 +204,19 @@ await Promise.all([
       ...ranked(before.games, (r) => r.steamN || 0).map(([r, rank]) => ({ id: r.id, type: 'games', slug: r.mcSlug || null, platform: r.steamId ? 'pc' : null, year: r.year, rank })),
     ].filter((j) => j.slug);
     await refreshMcUsers(jobs, { budgetMin: BUDGET });
+  }),
+  step('mcown', async () => {
+    // Whose page each film's and series' Metacritic address is, asked once per address: those matched by
+    // name (or kept from before) first, then the series, then the films by votes.
+    const wd = loadCache('wikidata'), owners = loadCache('mc-own'), all = known(), jobs = [];
+    for (const [kind, list, prefix] of [['movies', 'mc-movies', 'movie'], ['shows', 'mc-tv', 'tv']]) {
+      const titles = all.filter((t) => t.kind === kind), found = matchScreen(titles, loadCache(list, []), wd, prefix, owners);
+      for (const t of titles) {
+        const m = found.get(t.id), slug = m?.slug || t.prev?.mcSlug || mcLink(wd[t.id]?.mc, prefix);
+        if (slug && m?.how !== 'imdb') jobs.push({ ...t, slug, rank: m?.how !== 'wikidata' ? 0 : kind === 'shows' ? 1 : 2 });
+      }
+    }
+    await checkOwners(jobs.sort((a, b) => a.rank - b.rank || b.votes - a.votes), { budgetMin: ONLY ? BUDGET : Math.min(20, BUDGET) });
   }),
   step('castphotos', async () => {
     // TMDB's photos of each title's billed cast, most-voted titles first, within the budget.

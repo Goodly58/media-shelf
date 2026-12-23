@@ -13,7 +13,7 @@ import { fold } from '../scripts/refresh/lib.mjs';
 import { assess } from '../scripts/refresh/health.mjs';
 import { pickTrailer, pickTrailers, kinoPick, kinoRanked, tmdbPick, tmdbRanked } from '../scripts/refresh/trailers.mjs';
 import { slugRT, audienceOf, scoreOf, misread, upToDate, guessRT, aboutOf, isRT, searched, RULE } from '../scripts/refresh/rottentomatoes.mjs';
-import { userOf } from '../scripts/refresh/metacritic.mjs';
+import { userOf, matchScreen, isOwn, isOwned, notOwn } from '../scripts/refresh/metacritic.mjs';
 import { coverStem } from '../scripts/refresh/covers.mjs';
 import { steamTrailers, steamDate, steamDay } from '../scripts/refresh/gametrailers.mjs';
 import { category } from '../scripts/refresh/awards.mjs';
@@ -198,6 +198,24 @@ ok('RT addresses: the underscore a last sign leaves, and the original name', gue
   ok('RT: and the other goes without its scores', [rows[0].rt, rows[0].rtN, rows[0].rta, rows[0].rtaN].every((v) => v === null) && rows[1].rt === 80);
 }
 ok('RT audience: none at all', audienceOf(card({ score: '' })).aud === null && audienceOf(null).aud === null);
+{
+  // All real: whose page a Metacritic address is, by the IMDb id the page gives.
+  const page = (imdb, title, day, cast, crew = []) => ({ imdb, title, year: day ? Number(day.slice(0, 4)) : null, about: { cast, crew, day, genres: [] } });
+  const film = (id, title, day, who) => ({ id, kind: 'movies', title, year: Number(day.slice(0, 4)), day, who, genres: [] });
+  const chaos = film('tt0402910', 'Chaos', '2005-12-15', ['Jason Statham', 'Ryan Phillippe', 'Wesley Snipes']);
+  ok('Metacritic: our IMDb id makes the page ours, whatever its name', isOwn(page('tt0402910', 'Something Else', null, []), chaos));
+  ok('Metacritic: another id is another film, of the same name and year too (Chaos)', !isOwn(page('tt0405977', 'Chaos', '2005-08-12', ['Kevin Gage', 'Sage Stallone', 'Kelly K.C. Quann'], ['David DeFalco']), chaos));
+  ok('Metacritic: another id for the same title (IMDb has it twice) is still ours (Hostage)', isOwn(page('tt31806048', 'Hostage', '2025-08-21', ['Suranne Jones', 'Julie Delpy', 'Corey Mylchreest']), { ...film('tt31407004', 'Hostage', '2025-08-21', ['Suranne Jones', 'Julie Delpy', 'Ashley Thomas']), kind: 'shows' }));
+  ok('Metacritic: but not a sequel\'s with the same people (Occupation)', !isOwn(page('tt6774786', 'Occupation', '2018-07-20', ['Dan Ewing', 'Temuera Morrison', 'Rhiannon Fish'], ['Luke Sparke']), film('tt8615822', 'Occupation: Rainfall', '2020-10-01', ['Dan Ewing', 'Temuera Morrison', 'Daniel Gillies', 'Luke Sparke'])));
+  ok('Metacritic: a page without an id is ours unless its cast says otherwise', isOwn(page(null, 'Chaos', null, []), chaos) && !isOwn(page(null, 'Chaos', '2005-08-12', ['Kevin Gage', 'Sage Stallone', 'Kelly K.C. Quann']), chaos));
+
+  const list = [{ mcId: 1, slug: 'blame', title: 'Blame', year: 2017, score: 54, n: 10, imdb: null }, { mcId: 2, slug: 'heat', title: 'Heat', year: 1995, score: 76, n: 22, imdb: null }, { mcId: 3, slug: 'heartland', title: 'Heartland', year: 2007, score: 42, n: 14, imdb: null }];
+  const ours = [{ id: 'tt6574146', title: 'Blame!', year: 2017 }, { id: 'tt0113277', title: 'Heat', year: 1995 }, { id: 'tt1094229', title: 'Heartland', year: 2007 }], wd = { tt1094229: { mc: 'movie/heartland' } };
+  const owners = { tt6574146: { slug: 'blame', own: false }, tt0113277: { slug: 'heat', own: true }, tt1094229: { slug: 'heartland', own: false } };
+  const before = matchScreen(ours, list, wd, 'movie'), after = matchScreen(ours, list, wd, 'movie', owners);
+  ok('Metacritic: a page known to be another title\'s is no match, by name or by Wikidata', before.size === 3 && [...after.keys()].join() === 'tt0113277', [...after.keys()]);
+  ok('Metacritic: known for that address only', notOwn(owners, 'tt6574146', 'blame') && !notOwn(owners, 'tt6574146', 'blame-2017') && !notOwn({}, 'tt6574146', 'blame') && !notOwn(owners, 'tt6574146', null) && isOwned(owners, 'tt0113277', 'heat') && !isOwned(owners, 'tt0113277', 'heat-1995') && !isOwned({ x: { slug: 'y', own: null } }, 'x', 'y') && !notOwn({ x: { slug: 'y', own: null } }, 'x', 'y'));
+}
 ok('Metacritic users: score and count', JSON.stringify(userOf({ data: { item: { score: 7.1, reviewCount: 2061 } } })) === '{"score":7.1,"n":2061}');
 ok('Metacritic users: nobody has rated it', userOf({ data: { item: { score: 0, reviewCount: 0 } } }).score === null);
 ok('Metacritic users: not enough to score yet', userOf({ data: { item: { score: null, reviewCount: 2 } } }).score === null);

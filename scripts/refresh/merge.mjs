@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { loadCache, readData, writeData, fold, decode, log, ROOT, EXCLUDED } from './lib.mjs';
-import { matchScreen } from './metacritic.mjs';
+import { matchScreen, notOwn, isOwned } from './metacritic.mjs';
 import { loadEpisodes } from './imdb.mjs';
 import { SCREEN_TAGS, GAME_TAGS, screenTags, screenBroad, screenCountries, gameTags, bookGenres, bookTags } from './taxonomy.mjs';
 import { loadTrailers } from './trailers.mjs';
@@ -87,8 +87,9 @@ export async function mergeScreen(prevMovies, prevShows) {
 
   const films = selected.filter((t) => t.kind === 'movies');
   const series = selected.filter((t) => t.kind === 'shows');
-  const mcFilm = matchScreen(films, mcMovies, wd, 'movie');
-  const mcShow = matchScreen(series, mcTv, wd, 'tv');
+  const owners = loadCache('mc-own');
+  const mcFilm = matchScreen(films, mcMovies, wd, 'movie', owners);
+  const mcShow = matchScreen(series, mcTv, wd, 'tv', owners);
   const eps = await loadEpisodes(new Set(series.map((t) => t.id)));
 
   const build = (t, mc) => {
@@ -145,14 +146,15 @@ export async function mergeScreen(prevMovies, prevShows) {
         return l === undefined ? o.yt || null : l[0] || null;
       })(),
     };
-    if (m) { row.mc = m.score; row.mcN = m.n; row.mcSlug = m.slug; }
-    else if (o.mc != null) { row.mc = o.mc; row.mcN = o.mcN || null; row.mcSlug = o.mcSlug || null; }
+    // A match by name alone counts once Metacritic's page has shown it to be this title's.
+    if (m && (m.how !== 'title' || isOwned(owners, t.id, m.slug))) { row.mc = m.score; row.mcN = m.n; row.mcSlug = m.slug; }
+    else if (o.mc != null && !notOwn(owners, t.id, o.mcSlug)) { row.mc = o.mc; row.mcN = o.mcN || null; row.mcSlug = o.mcSlug || null; }
     // Metacritic's users: the title's own stats (score and count), else the score its listing
     // shows, else the last one. A film with no Metascore can still have users, and a page to link.
-    const u = mcUser[t.id];
+    const u = notOwn(owners, t.id, mcUser[t.id]?.slug) ? { none: true } : mcUser[t.id];
     if (u && !u.none) { row.mcu = u.score; row.mcuN = u.n; row.mcSlug = row.mcSlug || u.slug; }
-    else if (!u && m?.user != null) row.mcu = m.user;
-    else if (!u && o.mcu != null) { row.mcu = o.mcu; row.mcuN = o.mcuN || null; row.mcSlug = row.mcSlug || o.mcSlug || null; }
+    else if (!u && row.mcSlug && m?.slug === row.mcSlug && m.user != null) row.mcu = m.user;
+    else if (!u && o.mcu != null && !notOwn(owners, t.id, o.mcSlug)) { row.mcu = o.mcu; row.mcuN = o.mcuN || null; row.mcSlug = row.mcSlug || o.mcSlug || null; }
     // RT's page at the address Wikidata gives, or failing that (or where it has no score and the
     // other has) one found at RT's own address. A page with too few critics for a Tomatometer keeps
     // its count, so the site can say so.
