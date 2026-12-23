@@ -22,9 +22,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadCache, CACHE } from './lib.mjs';
 
-/* [cache, label, step, answered(entry), usual]
+/* [cache, label, step, answered(entry), usual, judged(entry)?]
    usual: the share of checked entries that normally come back with an answer
-   (Metacritic lists only a third of the games we ask about). Half of that is a fault. */
+   (Metacritic lists only a third of the games we ask about). Half of that is a fault.
+   judged: which entries count, where some are known to have no answer. */
 export const SOURCES = [
   ['wikidata', 'Wikidata', 'wikidata', (e) => Boolean(e.wiki), 0.98],
   ['images', 'Wikipedia posters', 'images', (e) => Boolean(e.img), 0.97],
@@ -38,7 +39,7 @@ export const SOURCES = [
   ['mc-games', 'Metacritic games', 'gamesmc', (e) => e.score != null, 0.33],
   ['goodreads', 'Goodreads', 'books', (e) => e.rating != null, 0.9],
   ['yt-check', 'YouTube trailer checks', 'trailers', (e) => e.ok === true, 0.75],
-  ['tmdb-posters', 'TMDB posters', 'posters', (e) => Boolean(e.p), 0.7],
+  ['tmdb-posters', 'TMDB posters', 'posters', (e) => Boolean(e.p), 0.7, (e) => !e.again],
   ['tmdb-releases', 'TMDB release dates', 'releases', (e) => Boolean(e.rel || e.day), 0.8],
 ];
 // Full crawls, judged by size against the previous run: [cache, label, step, smallest share kept].
@@ -74,9 +75,9 @@ export function assess({ since, steps, snap = {}, traffic = {}, notes = [], load
     const n = t.ok + t.failed;
     if (n >= MIN_REQUESTS && t.failed / n > 0.5) problems.push(`${host}: ${t.failed} of ${n} requests failed`);
   }
-  for (const [name, label, step, answered, usual] of SOURCES) {
+  for (const [name, label, step, answered, usual, judged = () => true] of SOURCES) {
     if (!ran.has(step)) continue;
-    const entries = Object.values(load(name, {})).filter((e) => e && e.at >= since);
+    const entries = Object.values(load(name, {})).filter((e) => e && e.at >= since && judged(e));
     const ok = entries.filter(answered).length;
     const rate = entries.length ? ok / entries.length : null;
     const verdict = entries.length >= MIN_SAMPLE && rate < usual / 2

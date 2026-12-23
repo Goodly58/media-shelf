@@ -3,7 +3,7 @@
    parts (Nymphomaniac), others in the series they belong to (anime compilation films), and
    some not at all; TMDB has a poster for nearly every one.
 
-   Cache 'tmdb-posters': { imdbId: { p: '/path.jpg', at } | { none: true, at } }. */
+   Cache 'tmdb-posters': { imdbId: { p: '/path.jpg', at } | { none: true, at, again } }. */
 import { get, loadCache, saveCache, log } from './lib.mjs';
 
 const DAY = 864e5;
@@ -36,7 +36,8 @@ export async function refreshPosters(titles, { budgetMin = 20 } = {}) {
     try {
       const j = await get(`https://api.themoviedb.org/3/find/${t.id}?external_source=imdb_id&api_key=${encodeURIComponent(key)}`, { paceMs: 120 });
       const p = tmdbPoster(j, t.kind);
-      cache[t.id] = p ? { p, at: Date.now() } : { none: true, at: Date.now() };
+      // again: one TMDB had none for last time either, which the health check does not count.
+      cache[t.id] = p ? { p, at: Date.now() } : { none: true, at: Date.now(), ...(cache[t.id]?.none ? { again: 1 } : {}) };
       n++; errors = 0;
       if (p) found++;
     } catch (e) { errors++; log(`posters: tmdb ${t.id}: ${e.message}`); }

@@ -50,7 +50,8 @@ async function pool(items, n, fn) {
  * Store every cover the books need that covers/ lacks, most-rated books first, until the
  * budget runs out. Open Library is asked three at a time (each answer takes a second or more),
  * Goodreads one page at a time. Caches: 'gr-covers' { goodreadsId: { img } | { none } } and
- * 'cover-misses' { stem: when }, a source that had nothing usable, asked again after 60 days.
+ * 'cover-misses' { stem: when }, a source that had nothing usable, asked again after 60 days (one
+ * whose server failed, after a week: Open Library's storage answers a few covers with errors only).
  */
 export async function storeCovers(books, { budgetMin = 60 } = {}) {
   const deadline = Date.now() + budgetMin * 60e3;
@@ -66,7 +67,7 @@ export async function storeCovers(books, { budgetMin = 60 } = {}) {
       const buf = await download(url, paceMs);
       const webp = buf && await shrink(buf);
       if (webp) { fs.writeFileSync(coverFile(stem), webp); stored++; } else { misses[stem] = Date.now(); failed++; }
-    } catch (e) { log(`covers: ${stem}: ${e.message}`); failed++; }
+    } catch (e) { log(`covers: ${stem}: ${e.message}`); misses[stem] = Date.now() - 53 * DAY; failed++; }
     if ((stored + failed) % 250 === 0) { saveCache('cover-misses', misses); log(`covers: ${stored} stored, ${failed} missing`); }
   };
   const ol = order.filter((b) => b.cover && !fs.existsSync(coverFile(String(b.cover))) && !missed(String(b.cover)));

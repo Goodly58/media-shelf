@@ -3,8 +3,9 @@
 # Pushing to main is the whole deploy. The site is generated from src/ and
 # data/ into _site/, checked by scripts/validate.js, and only then published.
 # If validation fails, nothing is published and the previous site stays live.
-# It also runs after the weekly data refresh, whose commit cannot trigger a
-# push event itself.
+# It also runs after each data refresh, whose commit cannot trigger a push
+# event itself, and after one that failed too: a refresh commits what its
+# healthy sources gave before it fails to report a broken one.
 
 name: Deploy Shelf
 
@@ -27,7 +28,7 @@ concurrency:
 
 jobs:
   build:
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
