@@ -7,7 +7,7 @@
   var THIS_YEAR = new Date().getFullYear();
   // Shelves with a trailer feed (films, series, games), whose titles can also be hidden.
   var TRAILERS = kind === 'movies' || kind === 'shows' || kind === 'games';
-  // Shelves whose titles have a billed cast (data/{kind}-cast.json), and whose people can be followed.
+  // Shelves whose titles have a billed cast (data/list/{kind}-cast.json), and whose people can be followed.
   var CAST = kind === 'movies' || kind === 'shows';
   // Where a shelf's finished titles can be imported from (backlog.js reads each kind of export).
   var IMPORT = { movies: 'Letterboxd or IMDb', shows: 'IMDb', books: 'Goodreads' };
@@ -150,7 +150,7 @@
     ['pointerdown', 'keydown', 'focusin'].forEach(function (t) { document.addEventListener(t, go, { once: true, passive: true }); });
   }
   function fetchData() {
-    fetch('data/' + kind + '.json?v=' + ((document.querySelector('meta[name="shelf-build"]') || {}).content || '')).then(function (r) { return r.json(); }).then(function (rows) {
+    S.shelfRows(kind).then(function (rows) {
       items = rows;
       var sum = 0, n = 0;
       items.forEach(function (r, i) {
@@ -184,32 +184,55 @@
   }
 
   /* ------------------------------------------------------------------ cast */
-  // Each title's billed cast (data/{kind}-cast.json), fetched once, when it is first wanted: a
-  // title's details, a search, or an address asking for one person's titles.
+  // Each title's billed cast by name (data/list/{kind}-cast.json), fetched once, when it is first
+  // wanted: a search, or an address asking for one person's titles. Like the trailers below, it
+  // goes by the list's order, so it must belong to the list the page has.
   var castData = null, castReq = null;
   function loadCast() {
     if (!CAST) return Promise.resolve();
-    if (!castReq) castReq = fetch('data/' + kind + '-cast.json?v=' + BUILD).then(function (x) { return x.json(); }).then(function (c) {
-      castData = c;
+    if (!castReq) castReq = S.getFile('list/' + kind + '-cast').then(function (p) {
+      castData = S.unpack(p);
       attachCast();
-    }, function (err) { castReq = null; throw err; });
+    }).catch(function (err) { castReq = null; castData = null; throw err; });
     return castReq;
   }
   // Each title gets its cast, and its names become searchable.
   function attachCast() {
-    if (!castData) return;
-    items.forEach(function (r) {
+    if (!castData || !items.length) return;
+    if (castData.s !== items.s) { castData = null; return; }
+    items.forEach(function (r, i) {
       if (r._cast !== undefined) return;
-      r._cast = castData[r.id] || null;
+      r._cast = castData[i].cast || null;
       if (r._cast) r._f = S.fold(CONFIG.fields(r) + ' ' + r._cast.join(' '));
     });
+  }
+  // Each film's and series' trailer (data/list/{kind}-yt.json), for the trailer feed; a game's come
+  // with its backups (reels.js).
+  var ytReq = null;
+  function loadTrailers() {
+    if (kind === 'games') return Promise.resolve();
+    if (!ytReq) ytReq = S.getFile('list/' + kind + '-yt').then(function (p) {
+      if (p.s !== items.s) throw new Error('trailers for another version of the list');
+      S.unpack(p).forEach(function (t, i) { if (t.yt) items[i].yt = t.yt; });
+    }).catch(function (err) { ytReq = null; throw err; });
+    return ytReq;
+  }
+
+  /* What only a title's details show comes in a small file of its own (data/{kind}/{id}.json): its
+     pages on Rotten Tomatoes, Metacritic, Wikipedia and IGN, its blurb and its cast. It is asked
+     for as a card is pressed, so it is usually here by the time the details open. */
+  var asked = {};
+  function more(r) {
+    if (!asked[r.id]) asked[r.id] = S.getFile(kind + '/' + encodeURIComponent(r.id)).then(function (m) {
+      for (var k in m) r[k] = m[k];
+      r._more = true;
+    }).catch(function () { delete asked[r.id]; });
+    return asked[r.id];
   }
   function personLink(n) { return '<a href="?who=' + encodeURIComponent(n) + '" data-who="' + esc(n) + '">' + esc(n) + '</a>'; }
 
   /* The details' cast: a face (TMDB's photo, or the initials), the name and the part, each the way
-     to everything else on the shelf with that person. Each title's cast is a small file of its own
-     (data/credits/), read when its details open: [[name, character, photo], ...]. */
-  var creditFiles = {};
+     to everything else on the shelf with that person. r.cast: [[name, character, photo], ...]. */
   var FACE = 'https://image.tmdb.org/t/p/w185';
   // "Chris Evans (1981)": the year tells two people apart in the filter; the row shows the name.
   function bareName(n) { return n.replace(/\s\((\d{4}|nm\d+)\)$/, ''); }
@@ -221,20 +244,13 @@
         : esc(initials(c[0]))) + '</span>' +
       '<span class="pn">' + esc(bareName(c[0])) + '</span>' + (c[1] ? '<span class="pc">' + esc(c[1]) + '</span>' : '') + '</a>';
   }
-  function castRow(r) {
+  // late: the title's file has come, or will not.
+  function castRow(r, late) {
     var sec = $('#castRow');
     if (!sec) return;
-    var done = function (list) {
-      var now = $('#castRow');
-      if (current !== r || !now) return;
-      if (!list || !list.length) { now.remove(); return; }
-      now.querySelector('.cast-row').innerHTML = list.map(personHTML).join('');
-    };
-    if (creditFiles[r.id]) return done(creditFiles[r.id]);
-    sec.querySelector('.cast-row').innerHTML = new Array(7).join('<span class="person sk"><span class="face"></span><span class="pn">&nbsp;</span></span>');
-    fetch('data/credits/' + encodeURIComponent(r.id) + '.json?v=' + BUILD)
-      .then(function (x) { return x.ok ? x.json() : null; })
-      .then(function (l) { if (l) creditFiles[r.id] = l; done(l); }, function () { done(null); });
+    if (r.cast) sec.querySelector('.cast-row').innerHTML = r.cast.map(personHTML).join('');
+    else if (late || r._more) sec.remove();
+    else sec.querySelector('.cast-row').innerHTML = new Array(7).join('<span class="person sk"><span class="face"></span><span class="pn">&nbsp;</span></span>');
   }
 
   /* -------------------------------------------------------------- filtering */
@@ -716,7 +732,7 @@
       h.push(scorePair('Rotten Tomatoes', [
         r.rt != null ? part(r.rt + '%', r.rt >= 60 ? 'good' : 'bad', 'Critics', r.rtN ? count(r.rtN, 'review') : 'Tomatometer', rtPage)
           // Too few critics for a Tomatometer: say so rather than leave a gap.
-          : r.rtN != null && rtPage && part('–', 'plain', 'Critics', count(r.rtN, 'review') + (r.rtN < 5 ? ', too few to score' : ', no score yet'), rtPage),
+          : r.rtN != null && part('–', 'plain', 'Critics', count(r.rtN, 'review') + (r.rtN < 5 ? ', too few to score' : ', no score yet'), rtPage),
         // RT gives the audience's count in bands ("25,000+").
         r.rta != null && part(r.rta + '%', r.rta >= 60 ? 'good' : 'bad', 'Audience', r.rtaN ? r.rtaN.toLocaleString() + '+ ratings' : 'Popcornmeter', rtPage),
       ]));
@@ -774,12 +790,13 @@
   }
   function linksHTML(r) {
     var l = [];
-    if (r.wiki) l.push(['Wikipedia', 'https://en.wikipedia.org/wiki/' + encodeURIComponent(r.wiki.replace(/ /g, '_'))]);
+    // (r.w: it has an article, whose name is on its way with the title's file.)
+    if (r.wiki || r.w) l.push(['Wikipedia', r.wiki ? 'https://en.wikipedia.org/wiki/' + encodeURIComponent(r.wiki.replace(/ /g, '_')) : null]);
     if (kind === 'games' && r.steamId) l.push(['Steam store', 'https://store.steampowered.com/app/' + r.steamId + '/']);
     // Prices and sales, from SteamDB's own pages rather than a copy of them here.
     if (kind === 'games' && r.steamId) l.push(['Price history', 'https://steamdb.info/app/' + r.steamId + '/', 'Prices and sales on SteamDB']);
     if ((kind === 'movies' || kind === 'shows')) l.push(['IMDb', 'https://www.imdb.com/title/' + r.id + '/']);
-    return l.map(function (x) { return '<a class="btn sm" href="' + esc(x[1]) + '" target="_blank" rel="noopener"' + (x[2] ? ' title="' + esc(x[2]) + '"' : '') + '>' + x[0] + icon('ext', 'sm') + '</a>'; }).join('');
+    return l.map(function (x) { return '<a class="btn sm"' + (x[1] ? ' href="' + esc(x[1]) + '" target="_blank" rel="noopener"' : '') + (x[2] ? ' title="' + esc(x[2]) + '"' : '') + '>' + x[0] + icon('ext', 'sm') + '</a>'; }).join('');
   }
 
   function open(id, push) {
@@ -800,16 +817,16 @@
         '<div class="d-body">' +
           releaseHTML(r) +
           (tags ? '<div class="d-genres">' + tags + '</div>' : '') +
-          '<div class="scores">' + scoresHTML(r) + '</div>' +
+          '<div class="scores" id="scores">' + scoresHTML(r) + '</div>' +
           awardsHTML(r) +
           '<p class="summary" id="summary">' + (r.blurb ? esc(r.blurb) : '') + '</p>' +
           '<div class="d-actions">' +
             '<button class="btn sm" id="saveBtn" aria-pressed="' + saved + '">' + icon('heart', 'sm') + (saved ? 'Saved' : 'Save') + '</button>' +
             doneButton(S.Done.has(kind, r.id)) +
             (TRAILERS ? hideButton(S.Hidden.has(kind, r.id)) : '') +
-            (r.yt || r.tr ? '<button class="btn sm primary" id="trailerBtn">' + icon('play', 'sm') + 'Trailer</button>' : '') +
+            (r.v || r.tr ? '<button class="btn sm primary" id="trailerBtn">' + icon('play', 'sm') + 'Trailer</button>' : '') +
             '<button class="btn sm" id="shareBtn">' + icon('link', 'sm') + 'Copy link</button>' +
-            linksHTML(r) +
+            '<span class="d-links" id="links">' + linksHTML(r) + '</span>' +
           '</div>' +
         '</div>' +
       '</div>' +
@@ -821,10 +838,23 @@
     if (!detailDlg.open) detailDlg.showModal();
     detailDlg.querySelector('.sheet').scrollTop = 0;
     if (push !== false) history.replaceState(null, '', location.pathname + location.search + '#' + encodeURIComponent(r.id));
-    summary(r);
-    if (CAST) castRow(r);
+    castRow(r);
     if (r.epg) episodes(r);
+    if (r._more) summary(r);
+    else more(r).then(function () {
+      if (current !== r) return;
+      // The same blocks again, now with their links.
+      $('#scores').innerHTML = scoresHTML(r);
+      $('#links').innerHTML = linksHTML(r);
+      if (r.blurb) $('#summary').textContent = r.blurb;
+      summary(r);
+      castRow(r, true);
+    });
   }
+  document.addEventListener('pointerdown', function (e) {
+    var c = e.target.closest && e.target.closest('.card[data-id]'), r = c && byId[c.getAttribute('data-id')];
+    if (r) more(r);
+  }, { passive: true });
 
   function doneButton(on) {
     return '<button class="btn sm" id="doneBtn" aria-pressed="' + on + '">' + icon('check', 'sm') + S.DONE[kind][on ? 0 : 1] + '</button>';
@@ -880,7 +910,7 @@
     picker.click();
   }
   function rowsOf(k) {
-    return k === kind && loaded ? Promise.resolve(items) : fetch('data/' + k + '.json?v=' + BUILD).then(function (x) { return x.json(); });
+    return k === kind && loaded ? Promise.resolve(items) : S.shelfRows(k);
   }
   function importFile(file) {
     var B, say = function (msg, action) { S.toast(msg, { host: filtersDlg.open ? filtersDlg : null, action: action }); };
@@ -1279,7 +1309,12 @@
       return;
     }
     var card = t.closest('.card[data-id]');
-    if (card && !card.matches('a')) { e.preventDefault(); open(card.getAttribute('data-id')); }
+    if (card && !card.matches('a')) {
+      e.preventDefault();
+      // Pressed before the list is in: its details open as soon as it is (openFromHash).
+      if (!loaded) history.replaceState(null, '', location.pathname + location.search + '#' + encodeURIComponent(card.getAttribute('data-id')));
+      else open(card.getAttribute('data-id'));
+    }
   });
 
   detailDlg.addEventListener('close', function () {
@@ -1323,7 +1358,7 @@
     state.view = 'trailers';
     if (push) { history.pushState({ reels: 1 }, '', location.pathname + location.search + location.hash); reelsPushed = true; }
     writeURL();
-    loadReels().then(function () { window.ShelfReels.open({ start: startId }); }, function () { S.toast('Could not load trailers'); });
+    Promise.all([loadReels(), loadTrailers()]).then(function () { window.ShelfReels.open({ start: startId }); }, function () { S.toast('Could not load trailers'); });
   }
   function closeReels() {
     state.view = '';
@@ -1339,7 +1374,7 @@
   });
 
   window.ShelfCatalog = {
-    open: open, kind: kind,
+    open: open, kind: kind, more: more,
     results: function () { return results; },
     byId: function (id) { return byId[id]; },
     avgTop: function () { return avgTop; },
@@ -1354,7 +1389,10 @@
   };
   chipFade();   // the chip row the page was built with may already overflow
   if (TRAILERS) {
-    document.addEventListener('shelf:trailers', function () { loadReels().catch(function () {}); });
+    document.addEventListener('shelf:trailers', function () {
+      loadReels().catch(function () {});
+      if (loaded) loadTrailers().catch(function () {});
+    });
     if (state.view === 'trailers') S.warmTrailers();
   }
   load();

@@ -43,6 +43,7 @@ data/             the catalogues, their trailers, cast and episode ratings
 covers/           book covers, served with the site
 scripts/
   build.js        templates + data -> _site/, each shelf's first screen pre-drawn
+  pack.js         each shelf's data as the browser downloads it: small lists, a file per title
   validate.js     pre-publish checks
   refresh/        the data pipeline, one module per source
 tests/            unit tests

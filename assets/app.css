@@ -308,6 +308,7 @@ a.score:hover { border-color: var(--mut-2); }
 .summary .src { color: var(--mut-2); font-size: 12px; margin-left: 4px; }
 .summary .src:hover { color: var(--text); }
 .d-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.d-links { display: contents; }
 .similar { padding: 0 28px 28px; }
 .similar h3 { font-size: 16px; margin-bottom: 12px; }
 .mini-row { display: grid; grid-auto-flow: column; grid-auto-columns: 118px; gap: 12px; overflow-x: auto; padding-bottom: 6px; scrollbar-width: thin; }

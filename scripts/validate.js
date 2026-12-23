@@ -4,6 +4,8 @@
  * stays a failed build instead of becoming a broken site. */
 const fs = require('fs');
 const path = require('path');
+const vm = require('vm');
+const { UNUSED } = require('./pack.js');
 
 const ROOT = path.join(__dirname, '..');
 const OUT = path.join(ROOT, '_site');
@@ -12,6 +14,9 @@ const ok = [];
 const at = (f) => path.join(OUT, f);
 const has = (f) => fs.existsSync(at(f));
 const read = (f) => fs.readFileSync(at(f), 'utf8');
+// The catalogues the site was built from.
+const DATA_DIR = process.env.SHELF_DATA_DIR || path.join(ROOT, 'data');
+const source = (name) => JSON.parse(fs.readFileSync(path.join(DATA_DIR, `${name}.json`), 'utf8'));
 
 if (!has('index.html')) {
   console.error('_site/ is missing or empty: run npm run build first');
@@ -58,13 +63,15 @@ for (const s of shell) {
 ok.push(`${scripts.length} scripts parse; ${shell.length} precached files exist`);
 
 /* ---------- data ---------- */
+const CATALOGUE = {};
 const MIN = { games: 1000, books: 1500, movies: 5000, shows: 1500 };
 const RANGE = { imdb: [1, 10], mc: [0, 100], mcu: [0, 10], rt: [0, 100], rta: [0, 100], steam: [0, 100], rating: [1, 5], ign: [0, 10] };
 let total = 0;
 for (const kind of Object.keys(MIN)) {
   let rows;
-  try { rows = JSON.parse(read(`data/${kind}.json`)); } catch (e) { fail.push(`data/${kind}.json: ${e.message}`); continue; }
+  try { rows = source(kind); } catch (e) { fail.push(`data/${kind}.json: ${e.message}`); continue; }
   if (!Array.isArray(rows)) { fail.push(`data/${kind}.json is not an array`); continue; }
+  CATALOGUE[kind] = rows;
   total += rows.length;
   if (rows.length < MIN[kind]) fail.push(`data/${kind}.json has ${rows.length} rows, expected at least ${MIN[kind]}`);
   const ids = new Set();
@@ -108,30 +115,59 @@ for (const kind of Object.keys(MIN)) {
   ok.push(`data/${kind}.json: ${rows.length} rows, ids unique, scores in range`);
 }
 
-/* The billed cast of films and series: the names of each listed title's cast (for following a
-   person), and each title's own file of [name, character, photo] for its details. */
-for (const kind of ['movies', 'shows']) {
-  let cast, ids;
-  try { cast = JSON.parse(read(`data/${kind}-cast.json`)); } catch (e) { if (e.code !== 'ENOENT') fail.push(`data/${kind}-cast.json: ${e.message}`); continue; }
-  try { ids = new Set(JSON.parse(read(`data/${kind}.json`)).map((r) => r.id)); } catch { continue; }
-  let bad = 0, faces = 0;
-  for (const [id, l] of Object.entries(cast)) {
-    let c = null;
-    try { c = JSON.parse(read(`data/credits/${id}.json`)); } catch {}
-    const okNames = ids.has(id) && Array.isArray(l) && l.length && l.length <= 10 && l.every((n) => typeof n === 'string' && n.trim());
-    const okFile = Array.isArray(c) && c.length === l.length && c.every((p, i) => p[0] === l[i] && (p[1] === null || typeof p[1] === 'string') &&
-      (p[2] === null || /^\/[\w-]+\.(jpg|jpeg|png|webp)$/.test(p[2])));
-    if (!okNames || !okFile) bad++;
-    else if (c.some((p) => p[2])) faces++;
+/* What the browser gets (scripts/pack.js): each shelf's packed lists, read back by the page's own
+   code, with each title's own file, must give every title exactly as the catalogue has it. */
+{
+  const inert = () => {};
+  const ctx = {
+    document: { addEventListener: inert, querySelector: () => null, documentElement: { getAttribute: inert, setAttribute: inert }, body: { getAttribute: () => null } },
+    localStorage: { getItem: () => null, setItem: inert }, navigator: {}, location: { protocol: 'file:' }, setTimeout, clearTimeout,
+  };
+  ctx.window = ctx;
+  vm.runInNewContext(read('assets/app.js'), ctx, { filename: 'assets/app.js' });
+  const { unpack } = ctx.Shelf;
+  const list = (name) => (has(`data/list/${name}.json`) ? JSON.parse(read(`data/list/${name}.json`)) : null);
+  const same = (r) => JSON.stringify(Object.keys(r).sort().map((k) => [k, r[k]]));
+  for (const [kind, rows] of Object.entries(CATALOGUE)) {
+    let credits = {};
+    try { credits = source(`${kind}-credits`); } catch {}
+    const lists = [list(kind), list(`${kind}-now`), list(`${kind}-yt`), list(`${kind}-cast`)];
+    if (!lists[0]) { fail.push(`data/list/${kind}.json is missing`); continue; }
+    if (lists.some((l) => l && l.s !== lists[0].s)) fail.push(`data/list/${kind}: its files belong to different lists`);
+    const out = unpack(lists[0], lists[1]), yt = lists[2] && unpack(lists[2]), cast = lists[3] && unpack(lists[3]);
+    let bad = 0, faces = 0, people = 0, first = '';
+    rows.forEach((r, i) => {
+      let own = null;
+      try { own = JSON.parse(read(`data/${kind}/${r.id}.json`)); } catch {}
+      const { v, w, ...back } = { ...(out[i] || {}), ...(yt && yt[i].yt ? { yt: yt[i].yt } : {}), ...(own || {}) };
+      const { cast: own2, ...title } = back;
+      const want = { ...r };
+      for (const f of UNUSED) delete want[f];
+      const c = credits[r.id] || null;
+      const okCast = JSON.stringify(own2 || null) === JSON.stringify(c) && JSON.stringify((cast && cast[i].cast) || null) === JSON.stringify(c && c.map((p) => p[0]));
+      const okPeople = !c || (c.length && c.length <= 10 && c.every((p) => typeof p[0] === 'string' && p[0].trim() && (p[1] === null || typeof p[1] === 'string') && (p[2] === null || /^\/[\w-]+\.(jpg|jpeg|png|webp)$/.test(p[2]))));
+      if (!own || same(title) !== same(want) || Boolean(v) !== Boolean(r.yt) || Boolean(w) !== Boolean(r.wiki) || !okCast || !okPeople) { bad++; first = first || r.id; }
+      if (c) { people++; if (c.some((p) => p[2])) faces++; }
+    });
+    if (out.length !== rows.length || bad) fail.push(`data/list/${kind}: ${bad} titles do not read back as the catalogue has them (first: ${first})`);
+    else ok.push(`data/list/${kind}: all ${rows.length} titles read back exactly${people ? `, cast for ${people}, ${faces} with photos` : ''}`);
   }
-  if (bad) fail.push(`data/${kind}-cast.json: ${bad} titles whose cast is not a listed title's, or whose own file does not match`);
-  else ok.push(`data/${kind}-cast.json: cast for ${Object.keys(cast).length} titles, ${faces} with photos`);
+  try {
+    const s = unpack(list('search'));
+    if (s.length !== total || s.some((x) => !x.id || !x.title || x.kind == null)) fail.push(`the search index holds ${s.length} titles, the catalogues ${total}`);
+    else ok.push(`search index covers all ${total} titles`);
+  } catch (e) { fail.push(`data/list/search.json: ${e.message}`); }
+  // Each page and the service worker name the lists by the version they have now.
+  const named = ((read('movies.html').match(/name="shelf-data" content="([^"]+)"/) || [])[1] || '').split(',').map((x) => x.split(' '));
+  const gone = named.filter(([n, v]) => !has(`data/${n}.json`) || !v || !sw.includes(`/data/${n}.json?v=${v}`));
+  if (named.length < 8 || gone.length) fail.push(`the pages name ${named.length} lists, ${gone.length} of them missing or unknown to sw.js`);
+  else ok.push(`${named.length} lists, each named by its own version`);
 }
 
 /* Titles kept off the site (scripts/refresh/excluded.json) stay off it. */
 {
   const excluded = JSON.parse(fs.readFileSync(path.join(ROOT, 'scripts', 'refresh', 'excluded.json'), 'utf8'));
-  const back = ['movies', 'shows'].flatMap((k) => { try { return JSON.parse(read(`data/${k}.json`)); } catch { return []; } }).filter((r) => excluded[r.id]);
+  const back = ['movies', 'shows'].flatMap((k) => CATALOGUE[k] || []).filter((r) => excluded[r.id]);
   if (back.length) fail.push(`excluded titles are listed: ${back.map((r) => r.title).join(', ')}`);
   else ok.push(`${Object.keys(excluded).length} excluded titles stay off the site`);
 }
@@ -151,8 +187,8 @@ for (const kind of ['movies', 'shows', 'games']) {
 /* Each series with an episode grid (epg = [seasons, rows]) has its file, the same size:
    a list of ratings (1 to 10, or null) and titles (text, or null for a missing episode) per season. */
 {
-  let shows = [], bad = 0, grids = 0;
-  try { shows = JSON.parse(read('data/shows.json')); } catch {}
+  const shows = CATALOGUE.shows || [];
+  let bad = 0, grids = 0;
   for (const r of shows) {
     if (r.epg == null) continue;
     grids++;
@@ -170,12 +206,6 @@ for (const kind of ['movies', 'shows', 'games']) {
   if (bad) fail.push(`episodes: ${bad} series whose grid is missing or does not match its size`);
   else ok.push(`data/episodes/: a grid for ${grids} series, each matching its size`);
 }
-
-try {
-  const s = JSON.parse(read('data/search.json'));
-  if (s.items.length !== total) fail.push(`search.json holds ${s.items.length} titles, the catalogues ${total}`);
-  else ok.push(`search index covers all ${total} titles`);
-} catch (e) { fail.push(`data/search.json: ${e.message}`); }
 
 /* ---------- report ---------- */
 for (const o of ok) console.log('  ok    ' + o);

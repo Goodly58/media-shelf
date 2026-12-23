@@ -27,7 +27,7 @@
   var backups = null, backupsP = null;
   function loadBackups() {
     if (!backupsP) {
-      backupsP = fetch('data/' + kind + '-trailers.json?v=' + BUILD).then(function (r) { return r.ok ? r.json() : {}; })
+      backupsP = fetch(S.fileUrl(kind + '-trailers')).then(function (r) { return r.ok ? r.json() : {}; })
         .catch(function () { return {}; }).then(function (b) { backups = b; return b; });
     }
     return backupsP;
@@ -118,7 +118,7 @@
   /* Each source's scores under its name: IMDb, then Metacritic and Rotten Tomatoes with
      their critics' and audience scores side by side, each with how many it comes from. */
   function score(href, value, count) {
-    return '<a href="' + esc(href) + '" target="_blank" rel="noopener"><b>' + value + '</b><small>' + count + '</small></a>';
+    return '<a' + (href ? ' href="' + esc(href) + '" target="_blank" rel="noopener"' : '') + '><b>' + value + '</b><small>' + count + '</small></a>';
   }
   function group(name, items) {
     items = items.filter(Boolean);
@@ -126,25 +126,27 @@
   }
   function plural(n, one) { return S.compact(n) + ' ' + one + (n === 1 ? '' : 's'); }
   function scores(r) {
-    var mc = 'https://www.metacritic.com/' + { movies: 'movie', shows: 'tv', games: 'game' }[kind] + '/' + (r.mcSlug || '') + '/';
+    // Its pages there are in the title's own file, which comes just before its slide does (paint).
+    var mc = r.mcSlug ? 'https://www.metacritic.com/' + { movies: 'movie', shows: 'tv', games: 'game' }[kind] + '/' + r.mcSlug + '/' : null;
+    var users = mc && mc + 'user-reviews/';
     if (GAMES) return [
       group('Metacritic', [
         r.mc != null && score(mc, r.mc, r.mcN ? plural(r.mcN, 'critic') : 'critics'),
-        r.mcu != null && score(mc + 'user-reviews/', r.mcu.toFixed(1), r.mcuN ? plural(r.mcuN, 'user') : 'users'),
+        r.mcu != null && score(users, r.mcu.toFixed(1), r.mcuN ? plural(r.mcuN, 'user') : 'users'),
       ]),
       group('Steam', [r.steam != null && score('https://store.steampowered.com/app/' + r.steamId + '/', r.steam + '%', r.steamN ? plural(r.steamN, 'review') : 'reviews')]),
     ].join('');
-    var rt = 'https://www.rottentomatoes.com/' + (r.rtPath || '');
+    var rt = r.rtPath ? 'https://www.rottentomatoes.com/' + r.rtPath : null;
     return [
       group('IMDb', [r.imdb != null && score('https://www.imdb.com/title/' + r.id + '/', r.imdb.toFixed(1), r.votes ? plural(r.votes, 'vote') : 'votes')]),
       group('Metacritic', [
         r.mc != null && score(mc, r.mc, r.mcN ? plural(r.mcN, 'critic') : 'critics'),
-        r.mcu != null && score(mc + 'user-reviews/', r.mcu.toFixed(1), r.mcuN ? plural(r.mcuN, 'user') : 'users'),
+        r.mcu != null && score(users, r.mcu.toFixed(1), r.mcuN ? plural(r.mcuN, 'user') : 'users'),
       ]),
       group('Rotten Tomatoes', [
         r.rt != null ? score(rt, r.rt + '%', r.rtN ? plural(r.rtN, 'critic') : 'critics')
           // Too few critics for a Tomatometer: said, rather than the score just being absent.
-          : r.rtN != null && r.rtPath && score(rt, '–', r.rtN < 5 ? 'too few critics' : 'no score yet'),
+          : r.rtN != null && score(rt, '–', r.rtN < 5 ? 'too few critics' : 'no score yet'),
         r.rta != null && score(rt, r.rta + '%', r.rtaN ? S.compact(r.rtaN) + '+ audience' : 'audience'),
       ]),
     ].join('');
@@ -213,6 +215,8 @@
     var bg = el.querySelector('.reel-bg'), pl = el.querySelector('.reel-player');
     if (bg.getAttribute('data-bg')) bg.style.backgroundImage = 'url("' + bg.getAttribute('data-bg') + '")';
     pl.style.backgroundImage = 'url("' + pl.getAttribute('data-thumb') + '")';
+    var r = list[i], sc = el.querySelector('.reel-scores');
+    if (sc && !r._more) C.more(r).then(function () { if (list[i] === r) sc.innerHTML = scores(r); });
   }
   function setActive(i, now) {
     if (i === active || !list[i]) return;

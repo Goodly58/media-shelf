@@ -3,7 +3,6 @@
   'use strict';
   var S = window.Shelf, esc = S.esc;
   var $ = function (s) { return document.querySelector(s); };
-  var build = (document.querySelector('meta[name="shelf-build"]') || {}).content || '';
 
   /* Films and series are one sitting; books and games are total commitment. */
   var TIMES = {
@@ -18,7 +17,7 @@
 
   function load(kind) {
     if (cache[kind]) return Promise.resolve(cache[kind]);
-    return fetch('data/' + kind + '.json?v=' + build).then(function (r) { return r.json(); }).then(function (rows) {
+    return S.shelfRows(kind).then(function (rows) {
       cache[kind] = rows.map(function (r) {
         var score = kind === 'books' ? null
           : kind === 'games' ? (r.mc != null ? r.mc : r.steam != null ? r.steam : null)

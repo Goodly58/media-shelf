@@ -6,6 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const vm = require('vm');
+const { pack, shelfFiles } = require('./pack.js');
 
 const ROOT = path.join(__dirname, '..');
 const OUT = path.join(ROOT, '_site');
@@ -43,7 +44,7 @@ const TAXONOMY = require('./refresh/taxonomy.mjs').clientTaxonomy();
 const hashed = [
   ...fs.readdirSync(path.join(ROOT, 'assets')).map((f) => 'assets/' + f),
   ...fs.readdirSync(path.join(ROOT, 'src')).map((f) => 'src/' + f),
-  'manifest.webmanifest', 'scripts/build.js', 'scripts/refresh/taxonomy.mjs',
+  'manifest.webmanifest', 'scripts/build.js', 'scripts/pack.js', 'scripts/refresh/taxonomy.mjs',
 ].sort();
 const h = crypto.createHash('sha256');
 for (const f of hashed) { h.update(f); h.update(fs.readFileSync(path.join(ROOT, f))); }
@@ -66,6 +67,20 @@ const BUILD = h.digest('hex').slice(0, 10);
 const lastData = KINDS.map((k) => fs.statSync(path.join(DATA_DIR, `${k}.json`)).mtime).sort().pop();
 const UPDATED = (process.env.SHELF_UPDATED ? new Date(process.env.SHELF_UPDATED) : lastData)
   .toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+
+/* ------------------------------------------------------- the shelves' files */
+/* What the browser downloads (scripts/pack.js): each shelf's lists, versioned by their own content,
+   so one that has not changed since someone's last visit is not downloaded again, and a small
+   file per title for its details. */
+const LISTS = {};
+const TITLES = {};
+for (const k of KINDS) {
+  const credits = CREDITS.includes(k) ? JSON.parse(fs.readFileSync(path.join(DATA_DIR, `${k}-credits.json`), 'utf8')) : {};
+  const { files, titles } = shelfFiles(k, DATA[k], credits);
+  for (const [name, content] of Object.entries(files)) LISTS[name] = JSON.stringify(content);
+  TITLES[k] = titles;
+}
+for (const k of BACKUPS) LISTS[`${k}-trailers`] = fs.readFileSync(path.join(DATA_DIR, `${k}-trailers.json`), 'utf8');
 
 /* ---------------------------------------------------------------- scores */
 function weighted(v, n, m, c) { return v == null ? -1 : (n / (n + m)) * v + (m / (n + m)) * c; }
@@ -186,7 +201,7 @@ function fill(tpl, vars) {
 }
 function page({ file, title, description, body, kind, current, scripts = '', head = '' }) {
   let html = fill(r('src/layout.html'), {
-    build: BUILD, title: esc(title), description: esc(description), updated: UPDATED,
+    build: BUILD, data: Object.keys(VERSIONS).map((n) => `${n} ${VERSIONS[n]}`).join(','), title: esc(title), description: esc(description), updated: UPDATED,
     site: SITE, url: SITE + (file === 'index.html' ? '' : file),
     // TMDB's terms: its logo, less prominent than ours, wherever its data is used.
     credits: TMDB_USES ? `<a class="tmdb" href="https://www.themoviedb.org/" target="_blank" rel="noopener" title="This website uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB."><span>${TMDB_USES} via</span><img src="https://www.themoviedb.org/assets/2/v4/logos/v2/blue_short-8e7b30f73a4020692ccca9c88bafe5dcb6f8a62a4c6bc55cd9ba82bb2cd95f6c.svg" alt="TMDB" width="92" height="12" loading="lazy" referrerpolicy="no-referrer"></a>` : '',
@@ -212,7 +227,8 @@ const CAT = {
   shows: { title: 'Series · Shelf', desc: 'TV series ranked by IMDb, Metacritic and Rotten Tomatoes. Filter by genre, subgenre and year.', ph: 'Search series, cast or creators' },
 };
 
-/* ------------------------------------------------------------ search.json */
+/* ----------------------------------------------------------- search index */
+/* Every title of every shelf, for the search box, the best known of each shelf first. */
 function searchIndex() {
   const rows = [];
   KINDS.forEach((k, ki) => {
@@ -221,19 +237,24 @@ function searchIndex() {
       const score = k === 'books' ? x.rating : k === 'games' ? (x.mc != null ? x.mc : x.steam) : x.imdb;
       // Authors help tell books apart; for the rest the year does, and directors would double the file.
       const sub = k === 'books' ? x.author : '';
-      rows.push({ p: i / sorted.length, row: [ki, x.id, x.title, x.year || null, score == null ? null : score, sub || undefined] });
+      rows.push({ p: i / sorted.length, row: { kind: ki, id: x.id, title: x.title, year: x.year || null, score: score == null ? null : score, sub: sub || null } });
     });
   });
   rows.sort((a, b) => a.p - b.p);
-  return JSON.stringify({ kinds: KINDS, items: rows.map((x) => x.row) });
+  return rows.map((x) => x.row);
 }
+const SEARCH = searchIndex();
+LISTS['list/search'] = JSON.stringify(pack(SEARCH, ['kind', 'id', 'title', 'year', 'score', 'sub']));
+const VERSIONS = Object.fromEntries(Object.entries(LISTS).map(([n, s]) => [n, crypto.createHash('sha256').update(s).digest('hex').slice(0, 8)]));
 
 /* ---------------------------------------------------------------- service worker */
-function serviceWorker(shell) {
+function serviceWorker(shell, data) {
   return `/* Shelf service worker. Generated by scripts/build.js; do not edit. */
 var VERSION = '${BUILD}';
 var SHELL = ${JSON.stringify(shell)};
-var CORE = 'shelf-core-' + VERSION, DATA = 'shelf-data-' + VERSION, IMG = 'shelf-art-v1', FONT = 'shelf-font-v1';
+// The shelves' lists as they are now: a stored one stays for as long as it is among these.
+var LISTS = ${JSON.stringify(data)};
+var CORE = 'shelf-core-' + VERSION, DATA = 'shelf-data', IMG = 'shelf-art-v1', FONT = 'shelf-font-v1';
 var IMG_MAX = 900;
 
 self.addEventListener('install', function (e) {
@@ -242,11 +263,26 @@ self.addEventListener('install', function (e) {
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (names) {
     return Promise.all(names.filter(function (n) { return [CORE, DATA, IMG, FONT].indexOf(n) < 0; }).map(function (n) { return caches.delete(n); }));
+  }).then(function () { return caches.open(DATA); }).then(function (c) {
+    return c.keys().then(function (keys) {
+      return Promise.all(keys.filter(function (k) { return !LISTS.some(function (f) { return k.url.slice(-f.length) === f; }); }).map(function (k) { return c.delete(k); }));
+    });
   }).then(function () { return self.clients.claim(); }));
 });
 
 function trim(cache, max) {
   cache.keys().then(function (keys) { if (keys.length > max) Promise.all(keys.slice(0, keys.length - max).map(function (k) { return cache.delete(k); })); });
+}
+
+// A list's version is a hash of its content, and only the content it names is stored: for a moment
+// after the site is updated, the old list can still answer at the new one's address.
+function keep(c, req, res) {
+  var v = /\\?v=([0-9a-f]{8})$/.exec(req.url);
+  if (!v) return c.put(req, res);
+  return res.clone().arrayBuffer().then(function (b) { return crypto.subtle.digest('SHA-256', b); }).then(function (h) {
+    var hex = [].map.call(new Uint8Array(h, 0, 4), function (x) { return (x < 16 ? '0' : '') + x.toString(16); }).join('');
+    if (hex === v[1]) return c.put(req, res);
+  });
 }
 
 self.addEventListener('fetch', function (e) {
@@ -269,11 +305,11 @@ self.addEventListener('fetch', function (e) {
     }));
     return;
   }
+  // Data: its address carries its version, so a stored copy is the right one.
   if (same && url.pathname.indexOf('/data/') >= 0) {
     e.respondWith(caches.open(DATA).then(function (c) {
       return c.match(req).then(function (hit) {
-        var net = fetch(req).then(function (res) { if (res.ok) c.put(req, res.clone()); return res; });
-        return hit || net;
+        return hit || fetch(req).then(function (res) { if (res.ok) e.waitUntil(keep(c, req, res.clone())); return res; });
       });
     }));
     return;
@@ -383,16 +419,17 @@ page({
 });
 
 for (const f of fs.readdirSync(path.join(ROOT, 'assets'))) fs.copyFileSync(path.join(ROOT, 'assets', f), path.join(OUT, 'assets', f));
-for (const k of KINDS) fs.copyFileSync(path.join(DATA_DIR, `${k}.json`), path.join(OUT, `data/${k}.json`));
-for (const k of BACKUPS) fs.copyFileSync(path.join(DATA_DIR, `${k}-trailers.json`), path.join(OUT, `data/${k}-trailers.json`));
-if (CREDITS.length) fs.mkdirSync(path.join(OUT, 'data/credits'), { recursive: true });
-for (const k of CREDITS) {
-  const credits = JSON.parse(fs.readFileSync(path.join(DATA_DIR, `${k}-credits.json`), 'utf8')), names = {};
-  for (const [id, list] of Object.entries(credits)) {
-    fs.writeFileSync(path.join(OUT, 'data/credits', id + '.json'), JSON.stringify(list));
-    names[id] = list.map((c) => c[0]);
-  }
-  fs.writeFileSync(path.join(OUT, `data/${k}-cast.json`), JSON.stringify(names));
+fs.mkdirSync(path.join(OUT, 'data/list'), { recursive: true });
+for (const [name, s] of Object.entries(LISTS)) fs.writeFileSync(path.join(OUT, `data/${name}.json`), s);
+// A page kept open, or in a visitor's cache, from before the lists were packed (December 2026)
+// still asks for the whole catalogues and their search index: they are there for a month.
+if (Date.now() < Date.parse('2027-01-24')) {
+  for (const k of KINDS) fs.copyFileSync(path.join(DATA_DIR, `${k}.json`), path.join(OUT, `data/${k}.json`));
+  fs.writeFileSync(path.join(OUT, 'data/search.json'), JSON.stringify({ kinds: KINDS, items: SEARCH.map((x) => [x.kind, x.id, x.title, x.year, x.score, x.sub || undefined]) }));
+}
+for (const k of KINDS) {
+  fs.mkdirSync(path.join(OUT, 'data', k), { recursive: true });
+  for (const [id, t] of Object.entries(TITLES[k])) fs.writeFileSync(path.join(OUT, 'data', k, id + '.json'), JSON.stringify(t));
 }
 if (fs.existsSync(EPISODES)) {
   fs.mkdirSync(path.join(OUT, 'data/episodes'), { recursive: true });
@@ -400,13 +437,12 @@ if (fs.existsSync(EPISODES)) {
 }
 // Book covers kept with the site (scripts/refresh/covers.mjs).
 if (fs.existsSync(path.join(ROOT, 'covers'))) fs.cpSync(path.join(ROOT, 'covers'), path.join(OUT, 'covers'), { recursive: true });
-fs.writeFileSync(path.join(OUT, 'data/search.json'), searchIndex());
 fs.copyFileSync(path.join(ROOT, 'manifest.webmanifest'), path.join(OUT, 'manifest.webmanifest'));
 
 const shell = ['./', 'index.html', ...KINDS.map((k) => PAGE[k]), 'backlog.html', 'faq.html', '404.html',
   `assets/app.css?v=${BUILD}`, `assets/app.js?v=${BUILD}`, `assets/catalog.js?v=${BUILD}`,
   `assets/backlog.js?v=${BUILD}`, `assets/whatnext.js?v=${BUILD}`, 'assets/icon.svg', 'assets/inter-latin.woff2', 'manifest.webmanifest'];
-fs.writeFileSync(path.join(OUT, 'sw.js'), serviceWorker(shell));
+fs.writeFileSync(path.join(OUT, 'sw.js'), serviceWorker(shell, Object.keys(VERSIONS).map((n) => `/data/${n}.json?v=${VERSIONS[n]}`)));
 
 fs.writeFileSync(path.join(OUT, 'robots.txt'), `User-agent: *\nAllow: /\nSitemap: ${SITE}sitemap.xml\n`);
 fs.writeFileSync(path.join(OUT, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n` +

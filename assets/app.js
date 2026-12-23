@@ -59,6 +59,43 @@
     return String(n);
   }
 
+  /* ---------------------------------------------------------- shelf data */
+  var BUILD = '', VERSIONS = {};
+  (function () {
+    var b = document.querySelector('meta[name="shelf-build"]'), d = document.querySelector('meta[name="shelf-data"]');
+    if (b) BUILD = b.content;
+    // "list/movies 1a2b3c4d,...": each list's own version, so one that has not changed since the
+    // last visit is not downloaded again.
+    if (d) d.content.split(',').forEach(function (x) { var p = x.split(' '); VERSIONS[p[0]] = p[1]; });
+  })();
+  function fileUrl(name) { return 'data/' + name + '.json?v=' + (VERSIONS[name] || BUILD); }
+  function getFile(name) { return fetch(fileUrl(name)).then(function (r) { if (!r.ok) throw new Error(name + ': ' + r.status); return r.json(); }); }
+  /* The titles in a packed list (scripts/pack.js), as objects. extra: a second file with more
+     fields for the same titles, left out if it belongs to another version of the list. */
+  function unpack(p, extra) {
+    var rows = [], i;
+    for (i = 0; i < p.n; i++) rows.push({});
+    [p, extra && extra.s === p.s ? extra : null].forEach(function (f) {
+      if (!f) return;
+      Object.keys(f.c).forEach(function (name) {
+        var col = f.c[name], words = f.w && f.w[name], last = 0, read = null;
+        if (words) read = function (v) { return v.map(function (x) { return words[x]; }); };
+        else if (f.d && f.d.indexOf(name) >= 0) read = function (v, r, j) { last = j ? last - v : v; return last; };
+        else if (name === 'id') read = function (v) { return typeof v === 'number' ? 'tt' + (v < 1e7 ? ('000000' + v).slice(-7) : v) : v; };
+        else if (name === 'img') read = function (v) { return v.charAt(0) === '-' ? v.slice(1) : f.p[v.charAt(0)] + v.slice(1); };
+        else if (name === 'day') read = function (v, r) { return typeof v === 'number' ? r.year + '-' + ('0' + Math.floor(v / 100)).slice(-2) + '-' + ('0' + v % 100).slice(-2) : v; };
+        for (var j = 0; j < col.length; j++) if (col[j] !== null) rows[j][name] = read ? read(col[j], rows[j], j) : col[j];
+      });
+    });
+    rows.s = p.s;
+    return rows;
+  }
+  /* A shelf's titles: its list, with what the daily refresh keeps (release dates, episode counts). */
+  function shelfRows(kind) {
+    var daily = kind === 'movies' || kind === 'shows' ? getFile('list/' + kind + '-now').catch(function () { return null; }) : null;
+    return Promise.all([getFile('list/' + kind), daily]).then(function (x) { return unpack(x[0], x[1]); });
+  }
+
   /* ------------------------------------------------------------- images */
   var STEAM = 'https://cdn.cloudflare.steamstatic.com/steam/apps/';
   var OL_COVER = 'https://covers.openlibrary.org/b/id/';
@@ -314,9 +351,10 @@
   function loadIndex() {
     if (index) return Promise.resolve(index);
     if (!indexing) {
-      indexing = fetch('data/search.json?v=' + ((document.querySelector('meta[name="shelf-build"]') || {}).content || '')).then(function (r) { return r.json(); }).then(function (j) {
-        index = j.items.map(function (x) {
-          return { kind: j.kinds[x[0]], id: x[1], title: x[2], year: x[3], score: x[4], sub: x[5] || '', f: fold(x[2]), fs: fold(x[5] || '') };
+      indexing = getFile('list/search').then(function (p) {
+        var kinds = Object.keys(KINDS);
+        index = unpack(p).map(function (x) {
+          return { kind: kinds[x.kind], id: x.id, title: x.title, year: x.year, score: x.score, sub: x.sub || '', f: fold(x.title), fs: fold(x.sub || '') };
         });
         return index;
       });
@@ -463,6 +501,7 @@
     imgUrl: imgUrl, imgFallback: imgFallback, coverHTML: coverHTML, cardHTML: cardHTML,
     AWARD_NAMES: AWARD_NAMES, awardKeys: awardKeys, awardLine: awardLine,
     isoToday: isoToday, relState: relState, relDate: relDate, relUntil: relUntil, relLabel: relLabel,
+    fileUrl: fileUrl, getFile: getFile, unpack: unpack, shelfRows: shelfRows,
     Favs: Favs, Hidden: Hidden, Done: Done, DONE: DONE, doneTick: doneTick, toast: toast, openSearch: openSearch, fold: fold, warmTrailers: warmTrailers,
   };
   for (var k in api) S[k] = api[k];
