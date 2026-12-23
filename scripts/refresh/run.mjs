@@ -15,7 +15,7 @@ import path from 'node:path';
 import { loadCache, saveCache, readData, writeData, writeMeta, writeBackups, writeEpisodes, writeCredits, compact, log, traffic, CACHE, EXCLUDED } from './lib.mjs';
 import { loadImdb, loadEpisodeGrid, loadCast } from './imdb.mjs';
 import { resolveWikidata, resolveSteam } from './wikidata.mjs';
-import { crawlAll, gameScore, refreshMcUsers, matchScreen, checkOwners } from './metacritic.mjs';
+import { crawlAll, gameScore, refreshMcUsers, matchScreen, loadOwners, ownPages, notOwn, nextPage, checkOwners } from './metacritic.mjs';
 import { resolveImages, searchArticle } from './wikipedia.mjs';
 import { resolveCategories } from './categories.mjs';
 import { resolveTrailers } from './trailers.mjs';
@@ -193,9 +193,9 @@ await Promise.all([
   }),
   step('mcusers', async () => {
     // Metacritic user scores. Its listing has them without a count, so each title's own stats instead.
-    // Films and series Metacritic has no Metascore for still have a page (and users) when Wikidata links one.
-    const wd = loadCache('wikidata');
-    const slug = (r, prefix) => r.mcSlug || mcLink(wd[r.id]?.mc, prefix);
+    // Films and series Metacritic has no Metascore for still have a page, and users.
+    const wd = loadCache('wikidata'), owners = loadOwners();
+    const slug = (r, prefix) => ownPages(owners, r.id)[0]?.slug || [r.mcSlug, mcLink(wd[r.id]?.mc, prefix)].find((s) => s && !notOwn(owners, r.id, s));
     // Each catalogue in order of popularity; rank is the share ahead, so a short budget covers each alike.
     const ranked = (rows, pop) => rows.slice().sort((a, b) => pop(b) - pop(a)).map((r, i, l) => [r, i / l.length]);
     const jobs = [
@@ -206,17 +206,26 @@ await Promise.all([
     await refreshMcUsers(jobs, { budgetMin: BUDGET });
   }),
   step('mcown', async () => {
-    // Whose page each film's and series' Metacritic address is, asked once per address: those matched by
-    // name (or kept from before) first, then the series, then the films by votes.
-    const wd = loadCache('wikidata'), owners = loadCache('mc-own'), all = known(), jobs = [];
-    for (const [kind, list, prefix] of [['movies', 'mc-movies', 'movie'], ['shows', 'mc-tv', 'tv']]) {
-      const titles = all.filter((t) => t.kind === kind), found = matchScreen(titles, loadCache(list, []), wd, prefix, owners);
-      for (const t of titles) {
-        const m = found.get(t.id), slug = m?.slug || t.prev?.mcSlug || mcLink(wd[t.id]?.mc, prefix);
-        if (slug) jobs.push({ ...t, slug, rank: !m || m.how === 'title' ? 0 : kind === 'shows' ? 1 : 2 });
+    // Whose page each film's and series' Metacritic address is, and the Metascore of those its list leaves
+    // out. Round by round, as a title whose address is another's, or no page, has its next one asked at
+    // once: those in the list first, then the linked ones, then where a title's name would put it.
+    const wd = loadCache('wikidata'), owners = loadOwners(), from = new Date().getFullYear() - 1;
+    const all = known().map((t) => ({ ...t, recent: t.year >= from }));
+    const shelves = [['movies', 'mc-movies', 'movie'], ['shows', 'mc-tv', 'tv']]
+      .map(([kind, list, prefix]) => ({ prefix, rows: loadCache(list, []), titles: all.filter((t) => t.kind === kind) }));
+    const until = Date.now() + (ONLY ? BUDGET : Math.min(20, BUDGET)) * 60e3;
+    for (let asked = 1; asked && Date.now() < until;) {
+      const jobs = [];
+      for (const { prefix, rows, titles } of shelves) {
+        const found = matchScreen(titles, rows, wd, prefix, owners);
+        for (const t of titles) {
+          const listed = found.get(t.id)?.slug, linked = [t.prev?.mcSlug, mcLink(wd[t.id]?.mc, prefix)];
+          const slug = nextPage({ ...t, listed, linked }, owners);
+          if (slug) jobs.push({ ...t, slug, rank: slug === listed ? 0 : linked.includes(slug) ? 1 : 2 });
+        }
       }
+      asked = await checkOwners(jobs.sort((a, b) => a.rank - b.rank || b.votes - a.votes), owners, { until });
     }
-    await checkOwners(jobs.sort((a, b) => a.rank - b.rank || b.votes - a.votes), { budgetMin: ONLY ? BUDGET : Math.min(20, BUDGET) });
   }),
   step('castphotos', async () => {
     // TMDB's photos of each title's billed cast, most-voted titles first, within the budget.
@@ -254,7 +263,7 @@ await Promise.all([
       for (const slug of [...new Set([j.slug, wds[j.appId]?.mc, slugify(j.title)].filter(Boolean))]) {
         let r;
         try { r = await gameScore(slug); } catch { continue; }
-        if (r && r.score != null && norm(r.title) === norm(j.title) && (!j.year || !r.year || Math.abs(r.year - j.year) <= 2)) { hit = { ...r, slug }; break; }
+        if (r && r.score != null && norm(r.title) === norm(j.title) && (!j.year || !r.year || Math.abs(r.year - j.year) <= 2)) { hit = r; break; }
       }
       mcg[j.key] = hit ? { score: hit.score, n: hit.n, slug: hit.slug, day: hit.day || null, at: Date.now() } : { none: true, at: Date.now() };
     }

@@ -13,7 +13,7 @@ import { fold } from '../scripts/refresh/lib.mjs';
 import { assess } from '../scripts/refresh/health.mjs';
 import { pickTrailer, pickTrailers, kinoPick, kinoRanked, tmdbPick, tmdbRanked } from '../scripts/refresh/trailers.mjs';
 import { slugRT, audienceOf, scoreOf, misread, upToDate, guessRT, aboutOf, isRT, searched, RULE } from '../scripts/refresh/rottentomatoes.mjs';
-import { userOf, matchScreen, isOwn, isOwned, notOwn } from '../scripts/refresh/metacritic.mjs';
+import { userOf, matchScreen, isOwn, ownPages, notOwn, slugMC, movedTo, nextPage, metascore } from '../scripts/refresh/metacritic.mjs';
 import { coverStem } from '../scripts/refresh/covers.mjs';
 import { steamTrailers, steamDate, steamDay } from '../scripts/refresh/gametrailers.mjs';
 import { category } from '../scripts/refresh/awards.mjs';
@@ -207,21 +207,46 @@ ok('RT audience: none at all', audienceOf(card({ score: '' })).aud === null && a
   ok('Metacritic: another id is another film, of the same name and year too (Chaos)', !isOwn(page('tt0405977', 'Chaos', '2005-08-12', ['Kevin Gage', 'Sage Stallone', 'Kelly K.C. Quann'], ['David DeFalco']), chaos));
   ok('Metacritic: another id for the same title (IMDb has it twice) is still ours (Hostage)', isOwn(page('tt31806048', 'Hostage', '2025-08-21', ['Suranne Jones', 'Julie Delpy', 'Corey Mylchreest']), { ...film('tt31407004', 'Hostage', '2025-08-21', ['Suranne Jones', 'Julie Delpy', 'Ashley Thomas']), kind: 'shows' }));
   ok('Metacritic: but not a sequel\'s with the same people (Occupation)', !isOwn(page('tt6774786', 'Occupation', '2018-07-20', ['Dan Ewing', 'Temuera Morrison', 'Rhiannon Fish'], ['Luke Sparke']), film('tt8615822', 'Occupation: Rainfall', '2020-10-01', ['Dan Ewing', 'Temuera Morrison', 'Daniel Gillies', 'Luke Sparke'])));
-  ok('Metacritic: a page without an id is ours unless its cast says otherwise', isOwn(page(null, 'Chaos', null, []), chaos) && !isOwn(page(null, 'Chaos', '2005-08-12', ['Kevin Gage', 'Sage Stallone', 'Kelly K.C. Quann']), chaos));
+  const apart = isOwn(page(null, 'Chaos', '2005-08-12', ['Kevin Gage', 'Sage Stallone', 'Kelly K.C. Quann']), chaos), apocalypse = film('tt0078788', 'Apocalypse Now', '1979-05-19', ['Martin Sheen', 'Marlon Brando', 'Robert Duvall']);
+  ok('Metacritic: a page without an id is another film\'s by its cast or its name (Apocalypse Now Redux), and by its name alone it does not tell', apart === false && isOwn(page(null, 'Apocalypse Now Redux', '2001-08-03', []), apocalypse) === false && isOwn(page(null, 'Apocalypse Now', null, []), apocalypse) === null);
 
+  const at = (own, imdb = null, more = {}) => ({ own, imdb, at: 1e12, ...more });
   const list = [{ mcId: 1, slug: 'blame', title: 'Blame', year: 2017, score: 54, n: 10, imdb: null }, { mcId: 2, slug: 'heat', title: 'Heat', year: 1995, score: 76, n: 22, imdb: null }, { mcId: 3, slug: 'heartland', title: 'Heartland', year: 2007, score: 42, n: 14, imdb: null }];
   const ours = [{ id: 'tt6574146', title: 'Blame!', year: 2017 }, { id: 'tt0113277', title: 'Heat', year: 1995 }, { id: 'tt1094229', title: 'Heartland', year: 2007 }], wd = { tt1094229: { mc: 'movie/heartland' } };
-  const owners = { tt6574146: { slug: 'blame', own: false }, tt0113277: { slug: 'heat', own: true }, tt1094229: { slug: 'heartland', own: false } };
+  const owners = { tt6574146: { blame: at(false) }, tt0113277: { heat: at(true) }, tt1094229: { heartland: at(false) } };
   const before = matchScreen(ours, list, wd, 'movie'), after = matchScreen(ours, list, wd, 'movie', owners);
-  ok('Metacritic: a page known to be another title\'s is no match, by name or by Wikidata', before.size === 3 && [...after.keys()].join() === 'tt0113277', [...after.keys()]);
+  ok('Metacritic: a page known to be another title\'s is no match, by name or by Wikidata', before.size === 3 && [...after.keys()].join() === 'tt0113277' && after.get('tt0113277').how === 'own', [...after.keys()]);
   // My Bloody Valentine: the remake's page, linked to the 1981 film, goes to the remake by its own id.
   const valentine = [{ mcId: 4, slug: 'my-bloody-valentine', title: 'My Bloody Valentine', year: 2009, score: 51, n: 11, imdb: 'tt0082782' }];
   const both = [{ id: 'tt0082782', title: 'My Bloody Valentine', year: 1981 }, { id: 'tt1179891', title: 'My Bloody Valentine', year: 2009 }];
-  const found = matchScreen(both, valentine, {}, 'movie', { tt0082782: { slug: 'my-bloody-valentine', own: false, imdb: 'tt1179891' } });
+  const found = matchScreen(both, valentine, {}, 'movie', { tt0082782: { 'my-bloody-valentine': at(false, 'tt1179891') } });
   ok('Metacritic: a score goes to the title its page\'s id names', matchScreen(both, valentine, {}, 'movie').get('tt0082782')?.how === 'imdb' && !found.has('tt0082782') && found.get('tt1179891')?.score === 51 && found.get('tt1179891').how === 'imdb');
   const two = [{ mcId: 5, slug: 'the-catch', title: 'The Catch', year: 2015, score: 60, n: 5, imdb: null }, { mcId: 6, slug: 'the-catch-2016', title: 'The Catch', year: 2016, score: 59, n: 28, imdb: null }], abc = [{ id: 'tt4396862', title: 'The Catch', year: 2016 }];
-  ok('Metacritic: of two of a name, the nearer in year, then the other if it was not ours (series too)', matchScreen(abc, two, {}, 'tv').get('tt4396862').slug === 'the-catch-2016' && matchScreen(abc, two, {}, 'tv', { tt4396862: { slug: 'the-catch-2016', own: false } }).get('tt4396862').slug === 'the-catch' && matchScreen(abc, two, {}, 'tv').get('tt4396862').how === 'title');
-  ok('Metacritic: known for that address only', notOwn(owners, 'tt6574146', 'blame') && !notOwn(owners, 'tt6574146', 'blame-2017') && !notOwn({}, 'tt6574146', 'blame') && !notOwn(owners, 'tt6574146', null) && isOwned(owners, 'tt0113277', 'heat') && !isOwned(owners, 'tt0113277', 'heat-1995') && !isOwned({ x: { slug: 'y', own: null } }, 'x', 'y') && !notOwn({ x: { slug: 'y', own: null } }, 'x', 'y'));
+  ok('Metacritic: of two of a name, the nearer in year, then the other if it was not ours (series too)', matchScreen(abc, two, {}, 'tv').get('tt4396862').slug === 'the-catch-2016' && matchScreen(abc, two, {}, 'tv', { tt4396862: { 'the-catch-2016': at(false) } }).get('tt4396862').slug === 'the-catch' && matchScreen(abc, two, {}, 'tv').get('tt4396862').how === 'title');
+  const late = [{ mcId: 7, slug: 'my-life-as-a-dog', title: 'My Life as a Dog', year: 1987, score: 82, n: 15, imdb: null }, { mcId: 8, slug: 'le-cercle-rouge-1970', title: 'Le Cercle Rouge (1970)', year: 2003, score: 92, n: 19, imdb: null }, { mcId: 9, slug: 'stolen', title: 'Stolen', year: 2010, score: 34, n: 12, imdb: null }];
+  const old = [{ id: 'tt0089606', title: 'My Life as a Dog', original: 'Mitt liv som hund', year: 1985 }, { id: 'tt0065531', title: 'The Red Circle', original: 'Le cercle rouge', year: 1970 }, { id: 'tt1656186', title: 'Stolen', year: 2012 }, { id: 'tt1183911', title: 'Stolen', year: 2009 }];
+  const wide = matchScreen(old, late, {}, 'movie');
+  ok('Metacritic: an old or foreign film by its US release, or its original name; never past a nearer namesake', wide.get('tt0089606')?.slug === 'my-life-as-a-dog' && wide.get('tt0065531')?.slug === 'le-cercle-rouge-1970' && wide.get('tt1183911')?.slug === 'stolen' && !wide.has('tt1656186') && [...wide.values()].every((m) => m.how === 'title'));
+  // Hostage: its page carries IMDb's other id for the same series, and stays its own.
+  ok('Metacritic: a page found to be the title\'s stays so, whatever its id', matchScreen([{ id: 'tt31407004', title: 'Hostage', year: 2025 }], [{ mcId: 10, slug: 'hostage-2025', title: 'Hostage', year: 2025, score: 65, n: 25, imdb: 'tt31806048' }], {}, 'tv', { tt31407004: { 'hostage-2025': at(true, 'tt31806048') } }).get('tt31407004')?.how === 'own');
+  ok('Metacritic: known for that address only', notOwn(owners, 'tt6574146', 'blame') && !notOwn(owners, 'tt6574146', 'blame-2017') && !notOwn({}, 'tt6574146', 'blame') && !notOwn(owners, 'tt6574146', null) && !notOwn({ x: { y: at(null) } }, 'x', 'y') && ownPages(owners, 'tt0113277')[0].slug === 'heat' && !ownPages(owners, 'tt6574146').length && !ownPages({}, 'x').length);
+
+  ok('Metacritic: its address for a name', ['The Informant!', 'Red, White & Royal Blue', 'Star Wars: Episode IV - A New Hope', 'Nip/Tuck', 'Don\'t Trust the B---- in Apartment 23', 'Amélie', '千と千尋の神隠し'].map(slugMC).join() === 'the-informant!,red-white-royal-blue,star-wars-episode-iv---a-new-hope,niptuck,dont-trust-the-b-----in-apartment-23,amelie,');
+  const moved = (...slugs) => ({ status: 301, errors: [{ code: 301, context: { status: 301, availableOn: slugs.map(([slug, edition]) => ({ slug, edition })) } }] });
+  ok('Metacritic: where a renamed page is now', movedTo(moved(['dark-phoenix', 'us'])) === 'dark-phoenix' && movedTo(moved(['a-uk/pc', 'uk'], ['a/pc', 'us'])) === 'a' && [{ status: 404, errors: [{ code: 404 }] }, moved(), { data: { item: {} } }, null].every((x) => movedTo(x) === null));
+  // Home (2009), the documentary: the list and then Wikidata have other films' pages, and it has none by name.
+  const home = { id: 'tt1014762', title: 'Home', year: 2009, listed: 'home', linked: [undefined, 'home-2015'] }, asks = [], known = {};
+  for (let s; (s = nextPage(home, known, 1e12)) && asks.length < 9;) { asks.push(s); (known.tt1014762 ||= {})[s] = at(/^home(-2015)?$/.test(s) ? false : null, null, { score: null, n: null }); }
+  ok('Metacritic: the next address where one is another title\'s or no page, and all of them stay known', asks.join() === 'home,home-2015,home-2009' && notOwn(known, 'tt1014762', 'home') && notOwn(known, 'tt1014762', 'home-2015'), asks);
+  const day = 864e5, derry = { id: 'tt7120662', title: 'Derry Girls', year: 2018, linked: [] }, girls = (more) => ({ tt7120662: { 'derry-girls': at(true, 'tt7120662', more) } }), read = girls({ score: 87, n: 5 });
+  ok('Metacritic: a page once found is asked no more, but one the list leaves out is read again in time', nextPage(derry, read, 1e12 + 300 * day) === null && nextPage(derry, read, 1e12 + 366 * day) === 'derry-girls' && nextPage({ ...derry, recent: true }, read, 1e12 + 31 * day) === 'derry-girls' && nextPage({ ...derry, listed: 'derry-girls' }, read, 1e12 + 999 * day) === null);
+  ok('Metacritic: and at once if its score was never read', nextPage(derry, girls({}), 1e12) === 'derry-girls' && nextPage({ ...derry, listed: 'derry-girls' }, girls({}), 1e12) === null);
+
+  const shown = (...a) => { const r = metascore(...a); return `${r.mc}/${r.mcN} ${r.mcSlug}`; }, m = (how, slug = 'x') => ({ score: 70, n: 20, slug, how });
+  ok('Metacritic: the list\'s score for its own page, or that of the page the list leaves out', shown('tt7120662', m('own'), read) === '70/20 x' && shown('tt7120662', undefined, read) === '87/5 derry-girls' && shown('tt7120662', m('wikidata'), read) === '87/5 derry-girls');
+  ok('Metacritic: Wikidata\'s page until one is known to be its own, and never a name alone', shown('a', m('wikidata'), {}) === '70/20 x' && shown('a', m('title'), {}) === 'null/null null' && shown('a', m('wikidata'), { a: { y: at(true, 'a', { score: null, n: 2 }) } }) === 'null/null null');
+  const was = { mc: 61, mcN: 9, mcSlug: 'y' };
+  ok('Metacritic: the last score stands until its page is read, is gone or another\'s, or if it never had one', shown('a', undefined, {}, was) === '61/9 y' && shown('a', undefined, { a: { y: at(true, 'a') } }, was) === '61/9 y' && [{ a: { y: at(true, 'a', { score: null, n: 2 }) } }, { a: { y: at(false) } }, { a: { y: at(null, null, { score: null, n: null }) } }, { a: { z: at(true, 'a', { score: null, n: 2 }) } }].every((o) => shown('a', undefined, o, was) === 'null/null null') && shown('tt0247382', undefined, {}, { mc: 75 }) === 'null/null null');
 }
 ok('Metacritic users: score and count', JSON.stringify(userOf({ data: { item: { score: 7.1, reviewCount: 2061 } } })) === '{"score":7.1,"n":2061}');
 ok('Metacritic users: nobody has rated it', userOf({ data: { item: { score: 0, reviewCount: 0 } } }).score === null);
