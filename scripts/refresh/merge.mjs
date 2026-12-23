@@ -338,6 +338,41 @@ export function articleMatches(article, title) {
   return extra != null && extra.split(' ').every((w) => EDITION_WORDS.has(w));
 }
 
+/** Whether a title and Steam's name for its id can be the same game: one name inside the other, or
+    half the words of the shorter one shared, numbers and edition words aside. (Names in another
+    script leave nothing to compare, and pass.) */
+export function sameGame(title, name) {
+  const a = fold(plainTitle(title)), b = fold(plainTitle(name));
+  const x = a.replace(/ /g, ''), y = b.replace(/ /g, '');
+  if (!x || !y || x.includes(y) || y.includes(x)) return true;
+  const words = (s) => new Set(s.split(' ').filter((w) => !EDITION_WORDS.has(w) && !/^(and|in|to|for|on|s|[ivx]+|\d{1,2})$/.test(w)));
+  const p = words(a), q = words(b);
+  const shared = [...p].filter((w) => q.has(w)).length;
+  return shared > 0 && shared / Math.min(p.size, q.size) >= 0.5;
+}
+
+/**
+ * One Steam game listed under two names ("GRID" and "GRID (2019)") made one entry: the one with a
+ * Metacritic page, else the one named as Steam names it, else the longer name, with whatever only
+ * the other had. Editions with a page each (Nioh, Nioh: Complete Edition) stay apart.
+ */
+export function oneEntryEach(rows, names = {}) {
+  const groups = new Map();
+  for (const r of rows) if (r.steamId) groups.set(r.steamId, [...(groups.get(r.steamId) || []), r]);
+  const gone = new Set();
+  for (const [id, list] of groups) {
+    if (list.length < 2) continue;
+    const as = (r) => fold(r.title) === fold(plainTitle(names[id] || ''));
+    const [keep, ...rest] = list.slice().sort((a, b) => (b.mc != null) - (a.mc != null) || as(b) - as(a) || b.title.length - a.title.length);
+    for (const r of rest) {
+      if (r.mc != null) continue;
+      for (const [k, v] of Object.entries(r)) if (keep[k] == null && v != null && k !== 'id') keep[k] = v;
+      gone.add(r);
+    }
+  }
+  return rows.filter((r) => !gone.has(r));
+}
+
 /** A new game's shelf genre: that of its most-voted tag that has one. */
 export function classifyGame(tags) {
   for (const t of tags || []) {
@@ -390,7 +425,12 @@ export function mergeGames(prevGames, { newApps = [] } = {}) {
     return row;
   };
 
-  for (const g of prevGames) {
+  for (const p of prevGames) {
+    // An id Steam knows as another game (Bulletstorm once had Hades' id, and so its score) goes, with
+    // all that came with it; the entry takes its own id back below if the game is a popular one.
+    const wrong = p.steamId && reviews[p.steamId]?.name && !sameGame(p.title, reviews[p.steamId].name);
+    if (wrong) log(`games: ${p.title} had the Steam id of ${reviews[p.steamId].name}`);
+    const g = wrong ? { ...p, steamId: null, steam: null, steamN: null, tags: [], img: null, day: null, wiki: null, free: null } : p;
     if (g.steamId) seenSteam.add(g.steamId);
     rows.push(finish({
       id: g.id, title: plainTitle(g.title), year: g.year, genres: g.genres,
@@ -433,7 +473,7 @@ export function mergeGames(prevGames, { newApps = [] } = {}) {
     const o = best.get(k);
     if (!o || (r.steamN || 0) + (r.mc != null ? 1e9 : 0) > (o.steamN || 0) + (o.mc != null ? 1e9 : 0)) best.set(k, r);
   }
-  const kept = [...best.values()];
+  const kept = oneEntryEach([...best.values()], Object.fromEntries(Object.entries(reviews).map(([id, r]) => [id, r.name])));
   const taken = new Set(kept.filter((r) => r.id).map((r) => r.id));
   for (const r of kept) {
     if (r.id) continue;

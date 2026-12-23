@@ -26,7 +26,7 @@ export async function refreshReviews(appIds, { budgetMin = 60, maxAgeDays = 14 }
   const cache = loadCache('steam-reviews');
   const stale = Date.now() - maxAgeDays * 864e5;
   const deadline = Date.now() + budgetMin * 60e3;
-  const todo = appIds.filter((id) => !cache[id] || cache[id].at < stale);
+  const todo = appIds.filter((id) => !cache[id] || cache[id].at < stale || !cache[id].name);
   log(`steam reviews: ${todo.length} of ${appIds.length} due`);
   let done = 0;
   for (let i = 0; i < todo.length; i += 50) {
@@ -36,7 +36,8 @@ export async function refreshReviews(appIds, { budgetMin = 60, maxAgeDays = 14 }
     catch (e) { log(`steam reviews batch ${i}: ${e.message}`); continue; }
     for (const it of j?.response?.store_items || []) {
       if (!it || it.success !== 1 || !it.appid) continue;
-      cache[it.appid] = { ...reviewSummary(it), at: Date.now() };
+      // With Steam's name for the game: the merge checks that the id is really this game's.
+      cache[it.appid] = { ...reviewSummary(it), name: it.name, at: Date.now() };
       done++;
     }
   }

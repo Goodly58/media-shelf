@@ -1,7 +1,7 @@
 /* Unit tests for the refresh pipeline's matching and cleaning rules. No
    network: these are the pure functions that decide what gets written. */
 import fs from 'node:fs';
-import { slugify, broadGenres, articleMatches, classifyGame, bookGenre, shapeGrid, setCoverFiles, isVideoExtra, mergeCredits, firstOfRel, plainTitle } from '../scripts/refresh/merge.mjs';
+import { slugify, broadGenres, articleMatches, classifyGame, bookGenre, shapeGrid, setCoverFiles, isVideoExtra, mergeCredits, firstOfRel, plainTitle, sameGame, oneEntryEach } from '../scripts/refresh/merge.mjs';
 import { episodeTitle, castNames, character } from '../scripts/refresh/imdb.mjs';
 import { tmdbFaces, facesFor } from '../scripts/refresh/castphotos.mjs';
 import { tmdbPoster } from '../scripts/refresh/posters.mjs';
@@ -175,6 +175,10 @@ ok('a game without tags has none', tagsOf({}, tagNames).length === 0 && tagsOf(n
 const app = (appid, n) => ({ appid, name: 'G' + appid, reviews: { summary_filtered: { review_count: n, percent_positive: 90 } } });
 ok('the games with enough reviews', JSON.stringify(listed({ store_items: [app(1, 20000), app(2, 999), { appid: 3, name: 'New' }, app(0, 5000), app(4, 1000)] }, 1000)) === '[{"appId":1,"name":"G1","reviews":20000},{"appId":4,"name":"G4","reviews":1000}]' && listed(null, 1).length === 0);
 ok('names without trademark signs', plainTitle('STAR WARS\u2122 Republic Commando\u2122') === 'STAR WARS Republic Commando' && plainTitle(' EA SPORTS FC\u2122 26') === 'EA SPORTS FC 26' && plainTitle('Call of Duty\u00ae 2') === 'Call of Duty 2' && plainTitle(undefined) === '');
+ok('Steam\'s name for the id is the same game', [['Hades', 'Hades'], ['Helldivers 2', 'HELLDIVERS\u2122 2'], ['The Division 2', 'Tom Clancy\u2019s The Division\u00ae 2'], ['PlayerUnknown\'s Battlegrounds', 'PUBG: BATTLEGROUNDS'], ['Combat Master: Season 5', 'Combat Master: Season 6'], ['Hitman 3', 'HITMAN World of Assassination'], ['\u4e09\u56fd', 'War of the Three Kingdoms']].every(([a, b]) => sameGame(a, b)));
+ok('or another one', [['Bulletstorm', 'Hades'], ['Need for Speed: Most Wanted (2012)', 'Deus Ex: Human Revolution - Director\'s Cut'], ['Prototype 2', 'Resident Evil Revelations'], ['Hitman 2', 'Portal 2'], ['PGA Tour 2K23', 'World of Epicia Demo']].every(([a, b]) => !sameGame(a, b)));
+const twins = oneEntryEach([{ id: 'grid-2019', title: 'GRID (2019)', steamId: 7, steam: 69, blurb: 'Racing.' }, { id: 'grid', title: 'GRID', steamId: 7, steam: 69, mc: 74 }, { id: 'nioh', title: 'Nioh', steamId: 8, mc: 88 }, { id: 'nioh-ce', title: 'Nioh: Complete Edition', steamId: 8, mc: 84 }, { id: 'x', title: 'The Talos-adjacent Recursed', steamId: 9 }, { id: 'y', title: 'Recursed', steamId: 9 }, { id: 'z', title: 'No Steam' }], { 9: 'Recursed' });
+ok('a game listed twice is one entry, with what only its twin had; editions with a page each stay', twins.map((r) => r.id).join() === 'grid,nioh,nioh-ce,y,z' && twins[0].blurb === 'Racing.', twins);
 ok('a genre from the first tag that has one, however far down', classifyGame(['Choices Matter', 'Story Rich', 'Superhero', 'Singleplayer', 'Comedy', 'Nudity', 'Interactive Fiction']) === 'Adventure' && classifyGame(['Difficult', 'Metroidvania', 'Platformer']) === 'Metroidvania' && classifyGame(['Indie']) === null);
 
 console.log('book covers');
