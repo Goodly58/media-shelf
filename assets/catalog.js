@@ -73,7 +73,9 @@
 
   // done: '' any, 'no' only those not finished yet, 'yes' only finished ones (watched, read, played).
   // who: a person (cast or director), only their titles.
-  function defaults() { return { q: '', sort: 'top', genres: [], tags: [], match: 'all', country: [], from: null, to: null, min: null, votes: null, len: '', status: '', saved: false, hidden: false, done: '', who: '', rel: '', award: [], view: '', rsort: 'shuffle' }; }
+  // years: the stretches of years picked, [[from, to], ...], a decade each or one typed in; spans: the
+  // same with neighbours joined, which is what filters (setYears keeps the two together).
+  function defaults() { return { q: '', sort: 'top', genres: [], tags: [], match: 'all', country: [], years: [], spans: [], min: null, votes: null, len: '', status: '', saved: false, hidden: false, done: '', who: '', rel: '', award: [], view: '', rsort: 'shuffle' }; }
 
   /* ------------------------------------------------------------- url state */
   function readURL() {
@@ -86,8 +88,7 @@
     s.match = p.get('match') === 'any' ? 'any' : 'all';
     s.country = (p.get('country') || '').split(',').filter(Boolean);
     s.award = (p.get('award') || '').split(',').filter(function (k) { return S.AWARD_NAMES[k]; });
-    var y = (p.get('years') || '').split('-');
-    s.from = Number(y[0]) || null; s.to = Number(y[1]) || null;
+    setYears(s, (p.get('years') || '').split(',').map(function (x) { var y = x.split('-'); return [Number(y[0]) || null, Number(y[1]) || null]; }));
     s.min = p.get('min') != null ? Number(p.get('min')) : null;
     s.votes = Number(p.get('votes')) > 0 ? Number(p.get('votes')) : null;
     s.len = p.get('length') || '';
@@ -110,7 +111,7 @@
     if (state.match === 'any' && state.genres.length + state.tags.length) p.set('match', 'any');
     if (state.country.length) p.set('country', state.country.join(','));
     if (state.award.length) p.set('award', state.award.join(','));
-    if (state.from || state.to) p.set('years', (state.from || '') + '-' + (state.to || ''));
+    if (state.spans.length) p.set('years', state.spans.map(function (y) { return (y[0] || '') + '-' + (y[1] || ''); }).join(','));
     if (state.min != null) p.set('min', state.min);
     if (state.votes) p.set('votes', state.votes);
     if (state.len) p.set('length', state.len);
@@ -253,6 +254,26 @@
     else sec.querySelector('.cast-row').innerHTML = new Array(7).join('<span class="person sk"><span class="face"></span><span class="pn">&nbsp;</span></span>');
   }
 
+  /* ------------------------------------------------------------------ years */
+  function setYears(s, list) {
+    s.years = list.filter(function (y) { return y[0] || y[1]; });
+    s.spans = [];
+    s.years.slice().sort(function (a, b) { return (a[0] || -1e9) - (b[0] || -1e9); }).forEach(function (y) {
+      var last = s.spans[s.spans.length - 1];
+      if (last && (!last[1] || last[1] + 1 >= y[0])) last[1] = last[1] && y[1] ? Math.max(last[1], y[1]) : null;
+      else s.spans.push([y[0], y[1]]);
+    });
+    // Every decade at once is no filter.
+    s.spans = s.spans.filter(function (y) { return y[0] || y[1]; });
+  }
+  var DECADES = [[2020, null, '2020s'], [2010, 2019, '2010s'], [2000, 2009, '2000s'], [1990, 1999, '1990s'], [1980, 1989, '1980s'], [null, 1979, 'Older']];
+  /* A decade is on when it is picked, or lies within the years typed in. */
+  function decadeOn(d) {
+    return state.years.concat(state.spans).some(function (y) { return (!y[0] || (d[0] && y[0] <= d[0])) && (!y[1] || (d[1] && y[1] >= d[1])); });
+  }
+  /* The years typed in, or those the decades add up to; none while they leave a gap. */
+  function yearBounds() { return state.spans.length === 1 ? state.spans[0] : [null, null]; }
+
   /* -------------------------------------------------------------- filtering */
   /* Everything except genres and themes: the pool the genre picker counts within. */
   function matchesBase(r, s) {
@@ -260,8 +281,7 @@
       var words = S.fold(s.q).split(' ');
       for (var i = 0; i < words.length; i++) if ((' ' + r._f).indexOf(' ' + words[i]) < 0) return false;
     }
-    if (s.from && (!r.year || r.year < s.from)) return false;
-    if (s.to && (!r.year || r.year > s.to)) return false;
+    if (s.spans.length && !(r.year && s.spans.some(function (y) { return (!y[0] || r.year >= y[0]) && (!y[1] || r.year <= y[1]); }))) return false;
     if (s.min != null) { var v = S.METRICS[CONFIG.min.key].v(r); if (v == null || v < s.min) return false; }
     // How many people it is rated by: IMDb votes, Goodreads ratings, Steam reviews.
     if (s.votes && !(CONFIG.popular(r) >= s.votes)) return false;
@@ -431,14 +451,14 @@
   window.addEventListener('resize', chipFade);
 
   function filterCount() {
-    return (state.from || state.to ? 1 : 0) + (state.min != null ? 1 : 0) + (state.votes ? 1 : 0) + (state.len ? 1 : 0) + (state.status ? 1 : 0) + (state.saved ? 1 : 0) + (state.hidden ? 1 : 0) + (state.done ? 1 : 0) + (state.rel ? 1 : 0) + (state.country.length ? 1 : 0) + (state.award.length ? 1 : 0);
+    return (state.spans.length ? 1 : 0) + (state.min != null ? 1 : 0) + (state.votes ? 1 : 0) + (state.len ? 1 : 0) + (state.status ? 1 : 0) + (state.saved ? 1 : 0) + (state.hidden ? 1 : 0) + (state.done ? 1 : 0) + (state.rel ? 1 : 0) + (state.country.length ? 1 : 0) + (state.award.length ? 1 : 0);
   }
   function renderActive() {
     var pills = [];
     var add = function (label, key, val) { pills.push('<button class="pill" data-drop="' + key + '" data-val="' + esc(val || '') + '">' + esc(label) + icon('x') + '</button>'); };
     if (state.who) add(state.who, 'who');
     if (state.rel) add(REL[state.rel], 'rel');
-    if (state.from || state.to) add(state.from && state.to ? (state.from === state.to ? state.from : state.from + '–' + state.to) : state.from ? state.from + ' or later' : 'Up to ' + state.to, 'years');
+    state.spans.forEach(function (y, i) { add(y[0] && y[1] ? (y[0] === y[1] ? y[0] : y[0] + '–' + y[1]) : y[0] ? y[0] + ' or later' : 'Up to ' + y[1], 'years', String(i)); });
     if (state.min != null) add(S.METRICS[CONFIG.min.key].label + ' ' + CONFIG.min.fmt(state.min) + (CONFIG.min.key === 'mc' ? '' : '+'), 'min');
     if (state.votes) add(S.compact(state.votes) + '+ ' + CONFIG.votes.unit, 'votes');
     if (state.len) add({ short: 'Under 90 min', mid: '90 to 120 min', long: 'Over 2 hours' }[state.len], 'len');
@@ -625,14 +645,12 @@
   var AWARD_ORDER = ['picture', 'oscar', 'palme', 'lion', 'bear', 'bafta', 'globe', 'emmy', 'pulitzer', 'booker', 'intbooker', 'nba', 'hugo', 'nebula', 'womens', 'newbery', 'goty', 'tga', 'baftag', 'dice', 'gdc', 'joystick'];
 
   function openFilters() {
-    var m = CONFIG.min;
-    var decades = [[2020, null, '2020s'], [2010, 2019, '2010s'], [2000, 2009, '2000s'], [1990, 1999, '1990s'], [1980, 1989, '1980s'], [null, 1979, 'Older']];
+    var m = CONFIG.min, y = yearBounds();
     var html = '<div class="row-field"><label>Released</label><div class="range2">' +
-      '<input type="number" id="fFrom" inputmode="numeric" placeholder="From" max="' + THIS_YEAR + '" value="' + (state.from || '') + '" aria-label="From year">' +
-      '<span>to</span><input type="number" id="fTo" inputmode="numeric" placeholder="To" max="' + THIS_YEAR + '" value="' + (state.to || '') + '" aria-label="To year"></div>' +
-      '<div class="seg">' + decades.map(function (d) {
-        var on = state.from === d[0] && state.to === d[1];
-        return '<button class="chip" data-dec="' + (d[0] || '') + '-' + (d[1] || '') + '" aria-pressed="' + on + '">' + d[2] + '</button>';
+      '<input type="number" id="fFrom" inputmode="numeric" placeholder="From" max="' + THIS_YEAR + '" value="' + (y[0] || '') + '" aria-label="From year">' +
+      '<span>to</span><input type="number" id="fTo" inputmode="numeric" placeholder="To" max="' + THIS_YEAR + '" value="' + (y[1] || '') + '" aria-label="To year"></div>' +
+      '<div class="seg">' + DECADES.map(function (d, i) {
+        return '<button class="chip" type="button" data-dec="' + i + '" aria-pressed="' + decadeOn(d) + '">' + d[2] + '</button>';
       }).join('') + '</div></div>';
     var cur = state.min != null ? state.min : 0;
     html += '<div class="row-field"><label for="fMin">Minimum ' + m.label + ' <output id="fMinOut">' + (cur ? m.fmt(cur) : 'Any') + '</output></label>' +
@@ -677,6 +695,9 @@
     $('#filterBody').innerHTML = html;
     if (!filtersDlg.open) filtersDlg.showModal();
   }
+  function renderDecades() {
+    filtersDlg.querySelectorAll('[data-dec]').forEach(function (c) { c.setAttribute('aria-pressed', String(decadeOn(DECADES[c.getAttribute('data-dec')]))); });
+  }
   /* A row of choices, one of them on. With no label, the choices alone, for a row built around them. */
   function seg(label, key, opts) {
     var cur = key === 'show' ? (state.saved ? 'saved' : state.hidden ? 'hidden' : '') : state[key];
@@ -695,8 +716,8 @@
       var rawFrom = $('#fFrom').value, rawTo = $('#fTo').value;
       // Wait for a whole year: "19" on the way to "1990" is not a filter.
       if ((rawFrom && rawFrom.replace('-', '').length < 3) || (rawTo && rawTo.replace('-', '').length < 3)) return;
-      state.from = Number(rawFrom) || null; state.to = Number(rawTo) || null;
-      filtersDlg.querySelectorAll('[data-dec]').forEach(function (c) { c.setAttribute('aria-pressed', 'false'); });
+      setYears(state, [[Number(rawFrom) || null, Number(rawTo) || null]]);
+      renderDecades();
       apply(true);
     }
   });
@@ -1237,12 +1258,12 @@
     if (t.closest('[data-close]')) { t.closest('dialog').close(); return; }
     var dec = t.closest('[data-dec]');
     if (dec) {
-      var p = dec.getAttribute('data-dec').split('-');
-      var from = Number(p[0]) || null, to = Number(p[1]) || null;
-      var same = state.from === from && state.to === to;
-      state.from = same ? null : from; state.to = same ? null : to;
-      filtersDlg.querySelectorAll('[data-dec]').forEach(function (c) { c.setAttribute('aria-pressed', String(!same && c === dec)); });
-      $('#fFrom').value = state.from || ''; $('#fTo').value = state.to || '';
+      // Those that are on, with this one added or taken away.
+      var pressed = DECADES[dec.getAttribute('data-dec')];
+      setYears(state, DECADES.filter(function (d) { return d === pressed ? !decadeOn(d) : decadeOn(d); }));
+      renderDecades();
+      var y = yearBounds();
+      $('#fFrom').value = y[0] || ''; $('#fTo').value = y[1] || '';
       apply(true);
       return;
     }
@@ -1257,7 +1278,7 @@
     var drop = t.closest('[data-drop]');
     if (drop) {
       var d = drop.getAttribute('data-drop');
-      if (d === 'years') { state.from = null; state.to = null; }
+      if (d === 'years') setYears(state, state.spans.filter(function (y, i) { return String(i) !== drop.getAttribute('data-val'); }));
       else if (d === 'min') state.min = null;
       else if (d === 'votes') state.votes = null;
       else if (d === 'q') { state.q = ''; qEl.value = ''; qEl.parentNode.classList.remove('has-value'); }
