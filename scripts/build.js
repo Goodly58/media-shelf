@@ -199,13 +199,13 @@ function fill(tpl, vars) {
     .replace(/\{\{icon:([a-zA-Z]+)(?::([\w-]+))?\}\}/g, (m, n, c) => icon(n, c))
     .replace(/\{\{(\w+)\}\}/g, (m, k) => (k in vars ? vars[k] : m));
 }
-function page({ file, title, description, body, kind, current, scripts = '', head = '' }) {
+function page({ file, title, description, body, kind, current, scripts = '', head = '', base = '' }) {
   let html = fill(r('src/layout.html'), {
     build: BUILD, data: Object.keys(VERSIONS).map((n) => `${n} ${VERSIONS[n]}`).join(','), title: esc(title), description: esc(description), updated: UPDATED,
     site: SITE, url: SITE + (file === 'index.html' ? '' : file),
     // TMDB's terms: its logo, less prominent than ours, wherever its data is used.
     credits: TMDB_USES ? `<a class="tmdb" href="https://www.themoviedb.org/" target="_blank" rel="noopener" title="This website uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB."><span>${TMDB_USES} via</span><img src="https://www.themoviedb.org/assets/2/v4/logos/v2/blue_short-8e7b30f73a4020692ccca9c88bafe5dcb6f8a62a4c6bc55cd9ba82bb2cd95f6c.svg" alt="TMDB" width="92" height="12" loading="lazy" referrerpolicy="no-referrer"></a>` : '',
-    body, scripts, head,
+    body, scripts, head, base,
     // Home starts with the banner in view, so the bar leaves out what the banner already offers (app.js).
     bodyAttrs: kind ? ` data-kind="${kind}" style="--k:var(--k-${kind})"` : current === 'home' ? ' class="home at-hero"' : '',
   });
@@ -413,8 +413,8 @@ ${FAQ.map(([q, a]) => `    <details><summary>${esc(q)}</summary><p>${esc(a)}</p>
 
 page({
   file: '404.html', title: 'Not found · Shelf', description: 'This page does not exist.',
-  // Served for any missing path, however deep, so links must resolve from the site root.
-  head: '<base href="/media-shelf/">',
+  // Served for any missing path, however deep, so its styles and links must resolve from the site root.
+  base: '<base href="/media-shelf/">',
   body: `<main id="main" class="wrap"><div class="empty"><h2>Nothing here</h2><p>That page does not exist.</p><p><a class="btn" href="./">Go home</a></p></div></main>`,
 });
 

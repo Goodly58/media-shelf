@@ -99,8 +99,8 @@ Every Monday a GitHub Action re-reads the sources, commits the new data and rede
 | Source | How |
 | --- | --- |
 | IMDb | The official datasets: titles, ratings, crew, principals (the billed cast, with parts) and episodes |
-| Metacritic | The backend metacritic.com itself uses, matched by IMDb id or Wikidata link; users' scores with their counts from each title's stats |
-| Rotten Tomatoes | Each title's own page, at the address Wikidata records (or RT's own address where Wikidata has none) |
+| Metacritic | The backend metacritic.com itself uses, matched by Wikidata link or name, then checked against the IMDb id on each title's own page; users' scores with their counts from each title's stats |
+| Rotten Tomatoes | Each title's own page, at the address Wikidata records (or RT's own address where Wikidata has none), kept only if its cast, crew or release date are the title's |
 | Steam | The store's review summary from its browse API, 50 games a request, and each game's release date and videos (HLS streams, played by the trailer feed) |
 | Goodreads | Genre lists for new books, then each book's own page (rating, shelves, first publication date) by its Goodreads id or ISBN |
 | Wikipedia | Each article's categories, for the subgenres, themes and countries of films and series |
