@@ -67,8 +67,9 @@ function readBackups(kind) {
 }
 
 export async function mergeScreen(prevMovies, prevShows) {
-  // A cache from before a title was excluded must not bring it back.
-  const selected = loadCache('imdb-selected', []).filter((t) => !EXCLUDED[t.id]);
+  // A cache from before a title was excluded must not bring it back. And one that nobody on IMDb has
+  // rated is there by a wrong id: Dark Days (2000) was once listed as God's Clay, a lost film of 1919.
+  const selected = loadCache('imdb-selected', []).filter((t) => !EXCLUDED[t.id] && t.votes && t.year);
   const wd = loadCache('wikidata');
   const images = loadCache('images');
   const tvmaze = loadCache('tvmaze');

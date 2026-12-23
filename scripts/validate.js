@@ -111,6 +111,10 @@ for (const kind of Object.keys(MIN)) {
   if (kind === 'movies' || kind === 'shows') {
     const bad = rows.filter((r) => !/^tt\d+$/.test(r.id)).length;
     if (bad) fail.push(`${kind}: ${bad} rows without an IMDb id`);
+    const wrong = rows.filter((r) => !r.votes || !r.year);
+    if (wrong.length) fail.push(`${kind}: nobody on IMDb has rated ${wrong.map((r) => `${r.id} ${r.title}`).join(', ')}: a wrong id?`);
+    const loose = rows.filter((r) => (r.mc != null && !r.mcSlug) || ((r.rt != null || r.rta != null) && !r.rtPath));
+    if (loose.length) fail.push(`${kind}: a score without the page it is from: ${loose.map((r) => `${r.id} ${r.title}`).join(', ')}`);
   }
   ok.push(`data/${kind}.json: ${rows.length} rows, ids unique, scores in range`);
 }
