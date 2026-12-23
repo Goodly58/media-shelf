@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { loadCache, readData, writeData, fold, decode, log, ROOT, EXCLUDED } from './lib.mjs';
-import { matchScreen, loadOwners, notOwn, metascore } from './metacritic.mjs';
+import { matchScreen, loadOwners, notOwn, metascore, loadMcUsers } from './metacritic.mjs';
 import { loadEpisodes } from './imdb.mjs';
 import { SCREEN_TAGS, GAME_TAGS, screenTags, screenBroad, screenCountries, gameTags, bookGenres, bookTags } from './taxonomy.mjs';
 import { loadTrailers } from './trailers.mjs';
@@ -79,7 +79,7 @@ export async function mergeScreen(prevMovies, prevShows) {
   const rtFound = loadCache('rt-guess');
   const mcMovies = loadCache('mc-movies', []);
   const mcTv = loadCache('mc-tv', []);
-  const mcUser = loadCache('mc-user');
+  const mcUser = loadMcUsers();
   const cats = loadCache('wp-categories');
   const trailer = loadTrailers();
   const backups = { movies: {}, shows: {} }, prevBackups = { movies: readBackups('movies'), shows: readBackups('shows') };
@@ -88,7 +88,7 @@ export async function mergeScreen(prevMovies, prevShows) {
 
   const films = selected.filter((t) => t.kind === 'movies');
   const series = selected.filter((t) => t.kind === 'shows');
-  const owners = loadOwners();
+  const owners = loadOwners(new Set(selected.map((t) => t.id)));
   const mcFilm = matchScreen(films, mcMovies, wd, 'movie', owners);
   const mcShow = matchScreen(series, mcTv, wd, 'tv', owners);
   const eps = await loadEpisodes(new Set(series.map((t) => t.id)));
@@ -422,7 +422,7 @@ export function mergeGames(prevGames, { newApps = [] } = {}) {
   const movies = loadCache('steam-movies');
   const wds = loadCache('wikidata-steam');
   const mcg = loadCache('mc-games');
-  const mcUser = loadCache('mc-user');
+  const mcUser = loadMcUsers();
   const gimg = loadCache('images-games');
   const assets = loadCache('steam-assets');
   const rows = [];

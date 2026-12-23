@@ -194,7 +194,7 @@ await Promise.all([
   step('mcusers', async () => {
     // Metacritic user scores. Its listing has them without a count, so each title's own stats instead.
     // Films and series Metacritic has no Metascore for still have a page, and users.
-    const wd = loadCache('wikidata'), owners = loadOwners();
+    const wd = loadCache('wikidata'), owners = loadOwners(new Set(selected().map((t) => t.id)));
     const slug = (r, prefix) => ownPages(owners, r.id)[0]?.slug || [r.mcSlug, mcLink(wd[r.id]?.mc, prefix)].find((s) => s && !notOwn(owners, r.id, s));
     // Each catalogue in order of popularity; rank is the share ahead, so a short budget covers each alike.
     const ranked = (rows, pop) => rows.slice().sort((a, b) => pop(b) - pop(a)).map((r, i, l) => [r, i / l.length]);
@@ -209,8 +209,8 @@ await Promise.all([
     // Whose page each film's and series' Metacritic address is, and the Metascore of those its list leaves
     // out. Round by round, as a title whose address is another's, or no page, has its next one asked at
     // once: those in the list first, then the linked ones, then where a title's name would put it.
-    const wd = loadCache('wikidata'), owners = loadOwners(), from = new Date().getFullYear() - 1;
-    const all = known().map((t) => ({ ...t, recent: t.year >= from }));
+    const wd = loadCache('wikidata'), from = new Date().getFullYear() - 1;
+    const all = known().map((t) => ({ ...t, recent: t.year >= from })), ids = new Set(all.map((t) => t.id)), owners = loadOwners(ids);
     const shelves = [['movies', 'mc-movies', 'movie'], ['shows', 'mc-tv', 'tv']]
       .map(([kind, list, prefix]) => ({ prefix, rows: loadCache(list, []), titles: all.filter((t) => t.kind === kind) }));
     const until = Date.now() + (ONLY ? BUDGET : Math.min(20, BUDGET)) * 60e3;
@@ -224,7 +224,7 @@ await Promise.all([
           if (slug) jobs.push({ ...t, slug, rank: slug === listed ? 0 : linked.includes(slug) ? 1 : 2 });
         }
       }
-      asked = await checkOwners(jobs.sort((a, b) => a.rank - b.rank || b.votes - a.votes), owners, { until });
+      asked = await checkOwners(jobs.sort((a, b) => a.rank - b.rank || b.votes - a.votes), owners, { ids, until });
     }
   }),
   step('castphotos', async () => {

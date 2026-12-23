@@ -24,7 +24,7 @@ function reduce(i) {
     year: i.premiereYear || null,
     score: i.criticScoreSummary?.score ?? null,
     n: i.criticScoreSummary?.reviewCount ?? null,
-    user: i.userScore?.score ?? null,
+    user: i.userScore?.score || null, // 0 where too few have rated it
     imdb: m ? m[1] : null,
   };
 }
@@ -117,13 +117,12 @@ export function matchScreen(titles, mcRows, wikidata, kindPrefix, owners = {}) {
  * Whose page each address asked for a title is. Cache mc-own: { id: { address: { own, imdb, score, n,
  * at } } }. own: true; false for another title's; null where there is no page, or it does not tell.
  * imdb, score and n are the page's: its id, its Metascore and how many critics that is from.
+ * ids: every title on the site, as a page with the id of one of them is not another's (isOwn).
  */
-export function loadOwners(cacheName = 'mc-own') {
+export function loadOwners(ids = new Set(), cacheName = 'mc-own') {
   const owners = loadCache(cacheName);
-  // Until 24 December 2026 only the last address was kept, { slug, own, imdb, at }. One taken to be
-  // ours without our id is asked again, by today's rule.
-  for (const [id, p] of Object.entries(owners)) {
-    if (typeof p.slug === 'string') owners[id] = p.own && p.imdb !== id ? {} : { [p.slug]: { own: p.own, imdb: p.imdb, at: p.at } };
+  for (const [id, pages] of Object.entries(owners)) {
+    for (const p of Object.values(pages)) if (p.own && p.imdb !== id && ids.has(p.imdb)) p.own = false;
   }
   return owners;
 }
@@ -135,9 +134,11 @@ export const ownPages = (owners, id) => Object.entries(owners[id] || {}).filter(
   .map(([slug, p]) => ({ ...p, slug })).sort((a, b) => (b.score != null) - (a.score != null));
 
 /** Whether a page is this title's: it has our IMDb id, or our name and our people or month (IMDb has
-    some titles twice). Null: it has no id, and nothing but the name to go by. */
-export function isOwn(page, t) {
+    some titles twice), unless its id is that of another title on the site (ids): the Battlestar
+    Galactica series' page is not the miniseries' too. Null: no id, and only the name to go by. */
+export function isOwn(page, t, ids = new Set()) {
   if (page.imdb === t.id) return true;
+  if (ids.has(page.imdb)) return false;
   const ours = named(page, t) && isRT(page, t);
   return page.imdb ? ours === true : ours;
 }
@@ -203,7 +204,7 @@ export async function pageOf(kind, address) {
  * the old one has none. titles: [{ id, kind, slug, prev, and what isRT needs }]. Returns how many were
  * asked, 0 when Metacritic has stopped answering.
  */
-export async function checkOwners(titles, owners, { until = Infinity, cacheName = 'mc-own' } = {}) {
+export async function checkOwners(titles, owners, { ids, until = Infinity, cacheName = 'mc-own' } = {}) {
   let at = 0, done = 0, own = 0, lost = 0, failedRun = 0;
   const ask = async () => {
     while (at < titles.length && Date.now() < until && failedRun < 20) {
@@ -212,7 +213,7 @@ export async function checkOwners(titles, owners, { until = Infinity, cacheName 
       try { page = await pageOf(t.kind, t.slug); failedRun = 0; }
       catch (e) { log(`metacritic page ${t.kind}/${t.slug}: ${e.message}`); failedRun++; continue; }
       const slug = page?.slug || t.slug, of = (own, x) => ({ own, imdb: x?.imdb ?? null, score: x?.score ?? null, n: x?.n ?? null, at: Date.now() });
-      const p = of(page && isOwn(page, t), page);
+      const p = of(page && isOwn(page, t, ids), page);
       Object.assign(owners[t.id] ||= {}, { [t.slug]: of(null), [slug]: p });
       if (p.own) own++;
       // Worth a look in the log: a score taken from a title, and a page kept without our id on it.
@@ -264,13 +265,21 @@ export async function gameScore(address) {
   };
 }
 
+/** Metacritic gives a user score from four ratings on; below that it sends a 0, which is no score. */
+const MIN_USERS = 4;
+/** The user scores kept (refreshMcUsers), without those zeros, kept as scores until December 2026. */
+export function loadMcUsers(cacheName = 'mc-user') {
+  const users = loadCache(cacheName);
+  for (const u of Object.values(users)) if (!(u.n >= MIN_USERS)) u.none = true;
+  return users;
+}
 /** A title's user-review stats: { score, n } (score null until enough have rated it). */
 export function userOf(j) {
   const it = j?.data?.item;
   if (!it) return null;
   const n = Number(it.reviewCount) || 0;
   const score = it.score == null || it.score === '' ? null : Number(it.score);
-  return { score: n > 0 && Number.isFinite(score) ? score : null, n };
+  return { score: n >= MIN_USERS && Number.isFinite(score) ? score : null, n };
 }
 
 /** type: 'movies' | 'shows' | 'games'. platform: 'pc' for a game's PC page. Null when there is no such page. */
