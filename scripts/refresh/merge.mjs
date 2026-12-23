@@ -153,10 +153,11 @@ export async function mergeScreen(prevMovies, prevShows) {
     if (u && !u.none) { row.mcu = u.score; row.mcuN = u.n; row.mcSlug = row.mcSlug || u.slug; }
     else if (!u && m?.user != null) row.mcu = m.user;
     else if (!u && o.mcu != null) { row.mcu = o.mcu; row.mcuN = o.mcuN || null; row.mcSlug = row.mcSlug || o.mcSlug || null; }
-    // RT's page at the address Wikidata gives, or failing that one found at RT's own address.
-    // A page with too few critics for a Tomatometer keeps its count, so the site can say so.
+    // RT's page at the address Wikidata gives, or failing that (or where it has no score and the
+    // other has) one found at RT's own address. A page with too few critics for a Tomatometer keeps
+    // its count, so the site can say so.
     const g = rtFound[t.id];
-    const page = r && !r.missing && !r.mismatch ? r : g && !g.none ? g : null;
+    const page = rtPage(r, g);
     // A page that counts five or more critics yet gives no score, for a title that had one, was
     // misread (RT reshaped its page in November 2026 and every score came back empty): the last
     // scores stand until it is read properly.
@@ -196,6 +197,14 @@ export async function mergeScreen(prevMovies, prevShows) {
   // TMDB's terms ask for its logo wherever its data is used; the build shows it when this is above zero.
   const tmdb = [...movies, ...shows].filter((r) => trailer.fromTmdb(r.id, r.yt)).length;
   return { movies, shows, tmdb, backups };
+}
+
+/** Which of a title's two Rotten Tomatoes reads counts: the page Wikidata links, or the one found at
+    RT's own address when that one is no use or has no score (Thrash's link is to an empty double). */
+export function rtPage(linked, found) {
+  const use = (p) => (p && !p.missing && !p.mismatch && !p.none ? p : null), scored = (p) => p && (p.score != null || p.aud != null);
+  const a = use(linked), b = use(found);
+  return a && (scored(a) || !scored(b)) ? a : b;
 }
 
 /**

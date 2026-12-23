@@ -132,63 +132,82 @@ export function guessRT(t) {
 
 // A person's name to compare: no accents, spaces, nickname (Vivienne "VivziePop" Medrano) or birth year.
 const person = (n) => fold(String(n).replace(/"[^"]*"|\([^)]*\)/g, ' ')).replace(/ /g, '');
+const people = (l) => new Set((l || []).map(person).filter(Boolean));
+
+/** How many people a page lists who are also in the title's cast or crew. */
+function inCommon(r, t) {
+  const ours = people(t.who);
+  return [...people([...r.about.cast, ...r.about.crew])].filter((n) => ours.has(n)).length;
+}
 
 /**
  * Whether a page is about this title, by who made it and when it came out. A name and a year are
  * not enough: Canada's Heartland and a hospital drama called Heartland both began in 2007.
- * true: someone is in both casts or crews within two years (or three people further apart, as RT
- * may date a film by its re-release), or it came out the same month. false: two casts with nobody
- * in common. null: it can't be told.
+ * true: two people are in both casts or crews within two years (one is enough where a side lists no
+ * cast; a remake by the same director has one), or three further apart, as RT may date a film by its
+ * re-release; or it came out the same month. false: two casts with nobody in common. null: it can't
+ * be told.
  * t: { kind, title, original, year, day, genres, who: its cast, directors and creators }.
  */
 export function isRT(r, t) {
   if (!r?.about) return null;
   const { cast, crew, day, genres } = r.about;
-  const ours = new Set((t.who || []).map(person).filter(Boolean));
-  const met = new Set([...cast, ...crew].map(person).filter((n) => ours.has(n))).size;
+  const met = inCommon(r, t), casts = cast.length >= 3 && people(t.who).size >= 3;
   const apart = r.year ? Math.abs(r.year - t.year) : 0;
-  if ((met && apart <= 2) || (met >= 3 && (t.kind === 'movies' || apart <= 4))) return true;
+  if ((met >= (casts ? 2 : 1) && apart <= 2) || (met >= 3 && (t.kind === 'movies' || apart <= 4))) return true;
   const month = Boolean(day && t.day) && Math.abs(Date.parse(day) - Date.parse(t.day)) <= 31 * 864e5;
   const name = r.title.replace(/\s*\(\d{4}\)\s*$/, ''), named = same(name, t.title) || same(name, t.original || '');
   // With the same name and month too, nobody in common may be another season's cast (Medici) or
   // another series (the BBC's War of the Worlds and Canal+'s, weeks apart).
-  if (!met && cast.length >= 3 && ours.size >= 3) return month && named ? null : false;
+  if (!met && casts) return month && named ? null : false;
   if (month) return true;
   // Cartoons often list nobody: there the name and the year have to do.
   const drawn = !cast.length && !crew.length && /anim/i.test(genres.join()) && (t.genres || []).includes('Animation');
   return drawn && named && (r.year ? apart <= 2 : r.title.includes(`(${t.year})`)) ? true : null;
 }
 
-// The rule isRT follows. What an older one decided (by name and year alone) is looked at again.
-export const RULE = 2;
+// The rule isRT follows: a score found by an older one is looked at again, and so is a link it turned
+// down. A search that found no score stands if it was by rule 2 or later, as 3 only asks for more.
+export const RULE = 3;
+const FRUITLESS = 2;
+
+/** Whether the last search for a title's page stands: by a rule still good, and within three months
+    (within six days for a title from last year on). */
+export function searched(c, t, now = Date.now(), { maxAgeDays = 90, recentDays = 6 } = {}) {
+  if (!c) return false;
+  const scored = c.score != null || c.aud != null;
+  return c.rule >= (scored ? RULE : FRUITLESS) && c.at >= now - (t.recent ? recentDays : maxAgeDays) * 864e5;
+}
 
 /**
- * Films and series Wikidata has no Rotten Tomatoes link for (or a wrong one): try RT's own
- * addresses, and keep a page only when it is surely the title's (isRT), so a remake or namesake's
- * never is. A recent film (from last year on) is tried again within a week: its score still moves,
- * and its page may not have been up at the last try.
+ * Films and series Wikidata has no Rotten Tomatoes link for (or a wrong one, or one to a page
+ * without scores, as RT has two for some titles): try RT's own addresses, and keep a page only when
+ * it is surely the title's (isRT), so a remake or namesake's never is. A recent film (from last year
+ * on) is tried again within a week: its score still moves, and its page may not have been up at the
+ * last try.
  * titles: [{ id, kind, title, original, year, day, genres, who, recent }].
  * Cache: { id: { score, n, aud, audN, title, year, path, rule, at } | { none, rule, at } }.
  */
-export async function findRT(titles, { budgetMin = 12, maxAgeDays = 90, recentDays = 6, cacheName = 'rt-guess' } = {}) {
+export async function findRT(titles, { budgetMin = 12, cacheName = 'rt-guess' } = {}) {
   const cache = loadCache(cacheName);
   const now = Date.now();
   const deadline = now + budgetMin * 60e3;
-  const due = (t, c) => !c || c.rule !== RULE || c.at < now - (t.recent ? recentDays : maxAgeDays) * 864e5;
-  const todo = titles.filter((t) => due(t, cache[t.id]));
+  const todo = titles.filter((t) => !searched(cache[t.id], t, now));
   let n = 0, found = 0;
   for (const t of todo) {
     if (Date.now() > deadline) break;
     const paths = guessRT(t);
     if (!paths.length) continue;
-    let hit = null;
+    let hit = null, most = 0;
     for (const path of paths) {
       let r;
       try { r = await rtScore(path); } catch (e) { log(`rt find ${path}: ${e.message}`); continue; }
       if (!isRT(r, t)) continue;
-      // RT has two pages for a title now and then: the one with a score is the one to show.
-      const { about, ...page } = r, scored = r.score != null || r.aud != null;
-      if (scored || !hit) hit = page;
+      // Of two pages for a title, the one with a score is the one to show, unless it shares far
+      // fewer people with the title: that is a remake's.
+      const { about, ...page } = r, scored = r.score != null || r.aud != null, met = inCommon(r, t);
+      if (hit && (!scored || met * 2 < most)) continue;
+      hit = page; most = met;
       if (scored) break;
     }
     cache[t.id] = { ...(hit || { none: true }), rule: RULE, at: Date.now() };

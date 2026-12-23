@@ -178,9 +178,10 @@ await Promise.all([
     // whatever the reading leaves.
     const start = Date.now();
     await refreshRT(titles, { budgetMin: ONLY ? BUDGET * 0.75 : BUDGET });
-    // Titles with no usable link on Wikidata (none, or one to another title's page): RT's own addresses.
+    // Titles with no usable link on Wikidata (none, one to another title's page, or one to a page
+    // without a score): RT's own addresses.
     const rtc = { ...loadCache('rt-b'), ...loadCache('rt') };
-    const lost = all.filter((t) => !t.rt || rtc[t.id]?.mismatch || rtc[t.id]?.missing)
+    const lost = all.filter((t) => { const c = rtc[t.id]; return !t.rt || (c && (c.mismatch || c.missing || (c.score == null && c.aud == null))); })
       .sort((a, b) => b.recent - a.recent || b.votes - a.votes);
     await findRT(lost, { budgetMin: ONLY ? BUDGET - (Date.now() - start) / 60e3 : 12 });
   }),
