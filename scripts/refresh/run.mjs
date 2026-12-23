@@ -24,7 +24,7 @@ import { refreshReviews, refreshTags, popularApps, appDetails, refreshAssets } f
 import { refreshBooks, refreshEditionCovers } from './books.mjs';
 import { resolveTvmaze } from './tvmaze.mjs';
 import { crawlGenreLists } from './goodreads-lists.mjs';
-import { mergeScreen, mergeGames, mergeBooks, setCoverFiles, episodeGrids, creditLists, slugify, plainTitle, articleMatches } from './merge.mjs';
+import { mergeScreen, mergeGames, mergeBooks, setCoverFiles, episodeGrids, creditLists, readCredits, slugify, plainTitle, articleMatches } from './merge.mjs';
 import { refreshCastPhotos } from './castphotos.mjs';
 import { storeCovers, pruneCovers } from './covers.mjs';
 import { refreshGameTrailers, attachGameTrailers } from './gametrailers.mjs';
@@ -165,18 +165,24 @@ await Promise.all([
     const prev = new Map([...before.movies, ...before.shows].map((r) => [r.id, r]));
     // Titles from last year on are read every week (their scores still move), the rest monthly.
     const from = new Date().getFullYear() - 1;
-    const titles = selected().map((t) => ({ id: t.id, title: t.title, votes: t.votes, rt: wd[t.id]?.rt, recent: t.year >= from })).filter((t) => t.rt)
+    // With who made each title and its first day, which tell its own page from a namesake's.
+    const cast = loadCache('imdb-cast', null) || { ...readCredits('movies'), ...readCredits('shows') }, releases = loadCache('tmdb-releases');
+    const all = selected().map((t) => ({
+      ...t, rt: wd[t.id]?.rt, recent: t.year >= from, day: prev.get(t.id)?.day || releases[t.id]?.day,
+      who: [...(cast[t.id] || []).map((c) => c[0]), ...(t.directors || []), ...(prev.get(t.id)?.by || '').split(', ')],
+    }));
+    const titles = all.filter((t) => t.rt)
       // never-checked first, then the recent ones, then the most popular
       .sort((a, b) => (prev.get(a.id)?.rt != null) - (prev.get(b.id)?.rt != null) || b.recent - a.recent || b.votes - a.votes);
-    // A catch-up run (--only) keeps to its budget: a quarter of it goes to finding missing pages.
-    const findMin = ONLY ? Math.round(BUDGET / 4) : 12;
-    await refreshRT(titles, { budgetMin: ONLY ? BUDGET - findMin : BUDGET });
+    // A catch-up run (--only) keeps to its budget: finding missing pages gets a quarter of it, and
+    // whatever the reading leaves.
+    const start = Date.now();
+    await refreshRT(titles, { budgetMin: ONLY ? BUDGET * 0.75 : BUDGET });
     // Titles with no usable link on Wikidata (none, or one to another title's page): RT's own addresses.
     const rtc = { ...loadCache('rt-b'), ...loadCache('rt') };
-    const lost = selected().filter((t) => !wd[t.id]?.rt || rtc[t.id]?.mismatch || rtc[t.id]?.missing)
-      .map((t) => ({ ...t, recent: t.year >= from }))
+    const lost = all.filter((t) => !t.rt || rtc[t.id]?.mismatch || rtc[t.id]?.missing)
       .sort((a, b) => b.recent - a.recent || b.votes - a.votes);
-    await findRT(lost, { budgetMin: findMin });
+    await findRT(lost, { budgetMin: ONLY ? BUDGET - (Date.now() - start) / 60e3 : 12 });
   }),
   step('mcusers', async () => {
     // Metacritic user scores. Its listing has them without a count, so each title's own stats instead.

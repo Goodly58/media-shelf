@@ -1,7 +1,7 @@
 /* Unit tests for the refresh pipeline's matching and cleaning rules. No
    network: these are the pure functions that decide what gets written. */
 import fs from 'node:fs';
-import { slugify, broadGenres, articleMatches, classifyGame, bookGenre, shapeGrid, setCoverFiles, isVideoExtra, mergeCredits, firstOfRel, plainTitle, sameGame, oneEntryEach } from '../scripts/refresh/merge.mjs';
+import { slugify, broadGenres, articleMatches, classifyGame, bookGenre, shapeGrid, setCoverFiles, isVideoExtra, mergeCredits, firstOfRel, plainTitle, sameGame, oneEntryEach, onePerPage } from '../scripts/refresh/merge.mjs';
 import { episodeTitle, castNames, character } from '../scripts/refresh/imdb.mjs';
 import { tmdbFaces, facesFor } from '../scripts/refresh/castphotos.mjs';
 import { tmdbPoster } from '../scripts/refresh/posters.mjs';
@@ -12,7 +12,7 @@ import { screenTags, screenBroad, screenCountries, gameTags, bookGenres, bookTag
 import { fold } from '../scripts/refresh/lib.mjs';
 import { assess } from '../scripts/refresh/health.mjs';
 import { pickTrailer, pickTrailers, kinoPick, kinoRanked, tmdbPick, tmdbRanked } from '../scripts/refresh/trailers.mjs';
-import { slugRT, audienceOf, scoreOf, misread, upToDate, guessRT, isRT } from '../scripts/refresh/rottentomatoes.mjs';
+import { slugRT, audienceOf, scoreOf, misread, upToDate, guessRT, aboutOf, isRT, RULE } from '../scripts/refresh/rottentomatoes.mjs';
 import { userOf } from '../scripts/refresh/metacritic.mjs';
 import { coverStem } from '../scripts/refresh/covers.mjs';
 import { steamTrailers, steamDate, steamDay } from '../scripts/refresh/gametrailers.mjs';
@@ -131,7 +131,7 @@ ok('RT: the score from scorePercent, "94%"', scoreOf({ scorePercent: '94%', revi
 ok('RT: no score when the page gives none', scoreOf({ scorePercent: '' }) === null && scoreOf({}) === null && scoreOf(null) === null);
 ok('RT audience: the new format, score and band', JSON.stringify(audienceOf(card({ scorePercent: '94%', bandedRatingCount: '250,000+ Ratings' }))) === '{"aud":94,"audN":250000}');
 const nov9 = Date.parse('2026-11-09T13:00:00Z');
-ok('RT: a page read without a score in the break is read again', misread({ score: null, n: 337, aud: null, at: nov9 }) && misread({ none: true, at: nov9 }));
+ok('RT: a page read without a score in the break is read again', misread({ score: null, n: 337, aud: null, at: nov9 }));
 ok('RT: but not one read before it, by the fixed parser, or missing or another film\'s', !misread({ score: null, n: 3, at: Date.parse('2026-10-20') }) && !misread({ score: null, n: 3, at: nov9, p: 2 }) && !misread({ missing: true, at: nov9 }) && !misread({ score: null, mismatch: true, at: nov9 }) && !misread({ score: 94, at: nov9 }) && !misread(undefined));
 {
   const at = Date.parse('2026-11-14T12:00:00Z'), days = (n) => at - n * 864e5;
@@ -143,15 +143,48 @@ ok('RT: but not one read before it, by the fixed parser, or missing or another f
   ok('RT: read again at a new address, without the audience score, or misread in the break',
     !upToDate(read(1), { rt: 'm/y' }, at) && !upToDate(beforeAudience, { rt: 'm/x' }, at)
     && !upToDate({ src: 'm/x', at: days(5), score: null, n: 337, aud: null }, { rt: 'm/x' }, at) && !upToDate(undefined, { rt: 'm/x' }, at));
+  ok('RT: a page an older rule took for another title\'s is read again, one today\'s rule did is not',
+    !upToDate({ ...read(1), score: null, mismatch: true }, { rt: 'm/x' }, at) && upToDate({ ...read(1), score: null, mismatch: RULE }, { rt: 'm/x' }, at));
 }
-ok('RT addresses: a film\'s, then its words run together', guessRT({ kind: 'movies', title: 'Troll Hunter', year: 2010 }).join() === 'm/troll_hunter_2010,m/troll_hunter,m/trollhunter');
-ok('RT addresses: a series\'', guessRT({ kind: 'shows', title: 'The Night Of', year: 2016 }).join() === 'tv/the_night_of_2016,tv/the_night_of' && guessRT({ kind: 'shows', title: '\u4e09\u4f53', year: 2023 }).length === 0);
+ok('RT addresses: a film\'s, then its words run together, then the next year\'s', guessRT({ kind: 'movies', title: 'Troll Hunter', year: 2010 }).join() === 'm/troll_hunter_2010,m/troll_hunter,m/trollhunter,m/troll_hunter_2011');
+ok('RT addresses: a series\', without "The" too', guessRT({ kind: 'shows', title: 'The Night Of', year: 2016 }).join() === 'tv/the_night_of_2016,tv/the_night_of,tv/night_of,tv/the_night_of_2017' && guessRT({ kind: 'shows', title: '\u4e09\u4f53', year: 2023 }).length === 0);
+ok('RT addresses: the underscore a last sign leaves, and the original name', guessRT({ kind: 'shows', title: '3%', year: 2016 }).includes('tv/3_') && guessRT({ kind: 'shows', title: 'Bordertown', original: 'Sorjonen', year: 2016 }).join() === 'tv/bordertown_2016,tv/bordertown,tv/bordertown_2017,tv/sorjonen_2016,tv/sorjonen,tv/sorjonen_2017');
 {
-  const page = (title, year, score, aud) => ({ title, year, score, aud });
-  const one = { kind: 'shows', title: 'One Piece', year: 1999 };
-  ok('RT: a series\' page by its name and year, the audience\'s score being enough', isRT(page('One Piece', 1999, null, 92), one) && isRT(page('Ghosts (2021)', 2021, 97, 87), { kind: 'shows', title: 'Ghosts', year: 2021 }));
-  ok('RT: not a namesake of another year, another title, or a page with no score', !isRT(page('One Piece', 2023, 86, 95), one) && !isRT(page('One Punch Man', 1999, 90, 90), one) && !isRT(page('One Piece', 1999, null, null), one) && !isRT({ missing: true }, one) && !isRT(null, one));
-  ok('RT: a film still needs the critics\' score, and may be two years off', !isRT(page('Trollhunter', 2010, null, 70), { kind: 'movies', title: 'Troll Hunter', year: 2010 }) && isRT(page('Trollhunter', 2011, 82, 70), { kind: 'movies', title: 'Troll Hunter', year: 2010 }));
+  const about = aboutOf('<title>x</title><script type="application/ld+json">{"@type":"BreadcrumbList"}</script><script type="application/ld+json">{"@type":"TVSeries","actor":[{"name":"James Nesbitt &amp; Co"}],"director":{"name":"Ana Lily"},"producer":[{"name":"Joe Oh"}],"dateCreated":"2008-02-07","genre":["Drama"]}</script>');
+  ok('RT: who made a title and its first day, from the page', JSON.stringify(about) === '{"cast":["James Nesbitt & Co"],"crew":["Ana Lily","Joe Oh"],"day":"2008-02-07","genres":["Drama"]}', about);
+  ok('RT: a page without them says nothing', JSON.stringify(aboutOf('<title>x</title>')) === '{"cast":[],"crew":[],"day":null,"genres":[]}');
+
+  // The page's side and ours. All real: name and year alone gave four series another one's scores in December 2026.
+  const page = (title, day, cast, crew = [], genres = []) => ({ title, year: day ? Number(day.slice(0, 4)) : null, score: 80, about: { cast, crew, day, genres } });
+  const show = (title, day, who, more = {}) => ({ kind: 'shows', title, year: Number(day.slice(0, 4)), day, who, genres: [], ...more });
+  const film = (...a) => ({ ...show(...a), kind: 'movies' });
+  ok('RT: someone in both casts makes it the title\'s, whatever RT calls it', isRT(page('CSI: New York', '2004-09-22', ['Gary Sinise', 'Melina Kanakaredes', 'Carmine Giovinazzo']), show('CSI: NY', '2004-09-22', ['Gary Sinise'])) === true);
+  ok('RT: a namesake with another cast is not it (India\'s Candy and Hulu\'s)', isRT(page('Candy', '2022-05-09', ['Jessica Biel', 'Timothy Simons', 'Melanie Lynskey']), show('Candy', '2021-09-08', ['Ronit Roy', 'Richa Chadha', 'Manu Rishi Chadha'])) === false);
+  ok('RT: nor one of the same year (the two Heartlands of 2007)', isRT(page('Heartland', '2007-06-18', ['Treat Williams', 'Kari Matchett', 'Rockmond Dunbar']), show('Heartland', '2007-10-14', ['Amber Marshall', 'Michelle Morgan', 'Shaun Johnston'])) === false);
+  ok('RT: nor a film of a like name eight days apart (Maharaj, Maharaja)', isRT(page('Maharaja (2024)', '2024-06-13', ['Vijay Sethupathi', 'Anurag Kashyap', 'Abhirami']), film('Maharaj', '2024-06-21', ['Junaid Khan', 'Jaideep Ahlawat', 'Shalini Pandey'])) === false);
+  ok('RT: nor a cartoon that shares only its name (Bordertown)', isRT(page('Bordertown', '2016-01-03', [], ['Seth MacFarlane', 'Mark Hentemann'], ['Comedy', 'Animation']), show('Bordertown', '2016-10-16', ['Ville Virtanen'], { genres: ['Crime'] })) === null);
+  ok('RT: the same month is enough where RT names no cast (One Piece)', isRT(page('One Piece', '1999-10-20', [], ['Kônosuke Uda']), show('One Piece', '1999-10-20', ['Mayumi Tanaka', 'Eiichiro Oda', 'Kazuya Nakai'])) === true);
+  ok('RT: same name and month but other people can\'t be told (Medici\'s casts, two Wars of the Worlds)', isRT(page('The War of the Worlds', '2019-10-06', ['Eleanor Tomlinson', 'Rafe Spall', 'Robert Carlyle']), show('War of the Worlds', '2019-10-28', ['Gabriel Byrne', 'Elizabeth McGovern', 'Daisy Edgar-Jones'])) === null);
+  const books = ['Dylan Moran', 'Bill Bailey', 'Tamsin Greig'];
+  ok('RT: years apart (a late US premiere), it takes three people', isRT(page('Black Books', '2003-10-04', books), show('Black Books', '2000-09-29', books)) === true && isRT(page('Black Books', '2003-10-04', books), show('Black Books', '2000-09-29', books.slice(1))) === null);
+  ok('RT: a film\'s date may be a re-release\'s, a series\' that far off is a revival\'s', isRT(page('Pride & Prejudice', '2025-04-20', books), film('Pride & Prejudice', '2005-09-16', books)) === true && isRT(page('Saved by the Bell', '2020-11-25', books), show('Saved by the Bell', '1989-08-20', books)) === null);
+  ok('RT: nicknames, accents and birth years don\'t hide a person', isRT(page('Helluva Boss', '2019-11-25', [], ['Vivienne "VivziePop" Medrano']), show('Helluva Boss', '2020-10-31', ['Vivienne Medrano'], { year: 2019 })) === true && isRT(page('X', null, ['Penelope Cruz']), film('X', '2010-01-01', ['Penélope Cruz (1974)'])) === true);
+  const cartoon = { genres: ['Animation'] }, kids = ['Kids & Family', 'Animation'];
+  ok('RT: a cartoon that lists nobody goes by its name and year', isRT(page('Invader ZIM', '2000-04-15', [], [], kids), show('Invader ZIM', '2001-03-30', ['Andy Berman'], cartoon)) === true && isRT(page('ThunderCats (1985)', null, [], [], kids), show('Thundercats', '1985-01-23', ['Larry Kenney'], cartoon)) === true);
+  ok('RT: but not an undated one, a remake years later, or anything else', isRT(page('Thundercats', null, [], [], kids), show('Thundercats', '1985-01-23', [], cartoon)) === null && isRT(page('Thundercats', '2011-07-29', [], [], kids), show('Thundercats', '1985-01-23', [], cartoon)) === null && isRT(page('Smoke', '2018-01-01', [], [], ['Drama']), show('Smoke', '2018-10-10', [])) === null);
+  ok('RT: no page is nobody\'s', !isRT({ missing: true }, show('X', '2010-01-01', [])) && !isRT(null, show('X', '2010-01-01', [])));
+
+  const row = (title, year, by, votes, rtPath, alt) => ({ title, year, by, votes, rtPath, alt, rt: 80, rtN: 9, rta: 70, rtaN: 50 });
+  const rows = [
+    row('HIT', 2020, 'Sailesh Kolanu', 11174, 'm/hit_the_first_case'), row('Hit: The First Case', 2022, 'Sailesh Kolanu', 9000, 'm/hit_the_first_case'),
+    row('Mulholland Drive', 2001, 'David Lynch', 439111, 'm/mulholland_dr', 'Mulholland Dr.'), row('Mulholland Dr.', 1999, 'David Lynch', 11433, 'm/mulholland_dr'),
+    row('Maharaj', 2024, 'Siddharth P Malhotra', 99999, 'm/maharaja_2024'), row('Maharaja', 2024, 'Nithilan Saminathan', 88441, 'm/maharaja_2024'),
+    row('Dragon Ball Z', 1996, 'Daisuke Nishio', 183738, 'tv/dragon_ball_z'), row('Dragon Ball Z', 1989, 'Daisuke Nishio', 106738, 'tv/dragon_ball_z'),
+    row('Heat', 1995, 'Michael Mann', 700000, 'm/heat_1995'), row('No Page', 2000, 'X', 5, null),
+  ];
+  onePerPage(rows);
+  ok('RT: a page two titles point to stays with the one it names, then the better known', rows.filter((r) => r.rtPath).map((r) => r.title + r.year).join() === 'Hit: The First Case2022,Mulholland Drive2001,Maharaja2024,Dragon Ball Z1996,Dragon Ball Z1989,Heat1995', rows.map((r) => r.title + ' ' + r.rtPath));
+  ok('RT: and the other goes without its scores', [rows[0].rt, rows[0].rtN, rows[0].rta, rows[0].rtaN].every((v) => v === null) && rows[1].rt === 80);
 }
 ok('RT audience: none at all', audienceOf(card({ score: '' })).aud === null && audienceOf(null).aud === null);
 ok('Metacritic users: score and count', JSON.stringify(userOf({ data: { item: { score: 7.1, reviewCount: 2061 } } })) === '{"score":7.1,"n":2061}');

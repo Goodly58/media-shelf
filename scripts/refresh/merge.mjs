@@ -14,6 +14,7 @@ import { loadTrailers } from './trailers.mjs';
 import { coverStem, coverFile } from './covers.mjs';
 import { TMDB_IMG } from './posters.mjs';
 import { facesFor } from './castphotos.mjs';
+import { slugRT } from './rottentomatoes.mjs';
 
 const SCREEN_TAG_NAMES = new Set(SCREEN_TAGS.map((x) => x[0]));
 const GAME_NAMES = new Set(GAME_TAGS.map((x) => x[1]));
@@ -184,6 +185,7 @@ export async function mergeScreen(prevMovies, prevShows) {
   const movies = built.filter(([t, row]) => !isVideoExtra(t.type, row)).map(([, row]) => row);
   if (built.length > movies.length) log(`films: ${built.length - movies.length} home-video extras left out`);
   const shows = series.map((t) => build(t, mcShow));
+  for (const l of [movies, shows]) onePerPage(l);
   tidy(movies);
   tidy(shows);
   for (const list of [movies, shows]) list.sort((a, b) => (b.votes || 0) - (a.votes || 0));
@@ -194,6 +196,27 @@ export async function mergeScreen(prevMovies, prevShows) {
   // TMDB's terms ask for its logo wherever its data is used; the build shows it when this is above zero.
   const tmdb = [...movies, ...shows].filter((r) => trailer.fromTmdb(r.id, r.yt)).length;
   return { movies, shows, tmdb, backups };
+}
+
+/**
+ * A Rotten Tomatoes page is one title's. Where two of ours point to the same one (Wikidata gives a
+ * remake's page to the first film as well), it stays with the one its address names, or else the
+ * better known, and the others go without its scores. A series IMDb lists twice keeps them on both.
+ */
+export function onePerPage(rows) {
+  const at = new Map();
+  for (const r of rows) if (r.rtPath) at.set(r.rtPath, [...(at.get(r.rtPath) || []), r]);
+  for (const [page, l] of at) {
+    if (l.length < 2) continue;
+    const name = page.replace(/^\w+\//, '').replace(/_(19|20)\d\d$/, '');
+    const named = (r) => [r.title, r.alt].some((t) => t && slugRT(t) === name);
+    const [own] = l.slice().sort((a, b) => named(b) - named(a) || (b.votes || 0) - (a.votes || 0));
+    for (const r of l) {
+      if (r === own || (r.title === own.title && r.by === own.by)) continue;
+      r.rt = r.rtN = r.rta = r.rtaN = r.rtPath = null;
+      log(`rt: ${page} is ${own.title} (${own.year}), not ${r.title} (${r.year})`);
+    }
+  }
 }
 
 /* IMDb files a film's home-video extras (deleted scenes, featurettes, making-ofs, bloopers),
@@ -281,10 +304,11 @@ export function episodeGrids(shows) {
  * or the last ones where TMDB was not asked again.
  */
 export function creditLists(kind, rows) {
-  const imdb = loadCache('imdb-cast', null), faces = loadCache('tmdb-cast');
-  let prev = {};
-  try { prev = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', `${kind}-credits.json`), 'utf8')); } catch {}
-  return mergeCredits(rows, imdb, faces, prev);
+  return mergeCredits(rows, loadCache('imdb-cast', null), loadCache('tmdb-cast'), readCredits(kind));
+}
+/** The credits as last written. */
+export function readCredits(kind) {
+  try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'data', `${kind}-credits.json`), 'utf8')); } catch { return {}; }
 }
 export function mergeCredits(rows, imdb, faces, prev) {
   const out = {};
