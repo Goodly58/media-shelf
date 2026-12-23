@@ -12,7 +12,7 @@ import { screenTags, screenBroad, screenCountries, gameTags, bookGenres, bookTag
 import { fold } from '../scripts/refresh/lib.mjs';
 import { assess } from '../scripts/refresh/health.mjs';
 import { pickTrailer, pickTrailers, kinoPick, kinoRanked, tmdbPick, tmdbRanked } from '../scripts/refresh/trailers.mjs';
-import { slugRT, audienceOf, scoreOf, misread, upToDate } from '../scripts/refresh/rottentomatoes.mjs';
+import { slugRT, audienceOf, scoreOf, misread, upToDate, guessRT, isRT } from '../scripts/refresh/rottentomatoes.mjs';
 import { userOf } from '../scripts/refresh/metacritic.mjs';
 import { coverStem } from '../scripts/refresh/covers.mjs';
 import { steamTrailers, steamDate, steamDay } from '../scripts/refresh/gametrailers.mjs';
@@ -143,6 +143,15 @@ ok('RT: but not one read before it, by the fixed parser, or missing or another f
   ok('RT: read again at a new address, without the audience score, or misread in the break',
     !upToDate(read(1), { rt: 'm/y' }, at) && !upToDate(beforeAudience, { rt: 'm/x' }, at)
     && !upToDate({ src: 'm/x', at: days(5), score: null, n: 337, aud: null }, { rt: 'm/x' }, at) && !upToDate(undefined, { rt: 'm/x' }, at));
+}
+ok('RT addresses: a film\'s, then its words run together', guessRT({ kind: 'movies', title: 'Troll Hunter', year: 2010 }).join() === 'm/troll_hunter_2010,m/troll_hunter,m/trollhunter');
+ok('RT addresses: a series\'', guessRT({ kind: 'shows', title: 'The Night Of', year: 2016 }).join() === 'tv/the_night_of_2016,tv/the_night_of' && guessRT({ kind: 'shows', title: '\u4e09\u4f53', year: 2023 }).length === 0);
+{
+  const page = (title, year, score, aud) => ({ title, year, score, aud });
+  const one = { kind: 'shows', title: 'One Piece', year: 1999 };
+  ok('RT: a series\' page by its name and year, the audience\'s score being enough', isRT(page('One Piece', 1999, null, 92), one) && isRT(page('Ghosts (2021)', 2021, 97, 87), { kind: 'shows', title: 'Ghosts', year: 2021 }));
+  ok('RT: not a namesake of another year, another title, or a page with no score', !isRT(page('One Piece', 2023, 86, 95), one) && !isRT(page('One Punch Man', 1999, 90, 90), one) && !isRT(page('One Piece', 1999, null, null), one) && !isRT({ missing: true }, one) && !isRT(null, one));
+  ok('RT: a film still needs the critics\' score, and may be two years off', !isRT(page('Trollhunter', 2010, null, 70), { kind: 'movies', title: 'Troll Hunter', year: 2010 }) && isRT(page('Trollhunter', 2011, 82, 70), { kind: 'movies', title: 'Troll Hunter', year: 2010 }));
 }
 ok('RT audience: none at all', audienceOf(card({ score: '' })).aud === null && audienceOf(null).aud === null);
 ok('Metacritic users: score and count', JSON.stringify(userOf({ data: { item: { score: 7.1, reviewCount: 2061 } } })) === '{"score":7.1,"n":2061}');

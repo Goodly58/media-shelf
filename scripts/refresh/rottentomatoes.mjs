@@ -88,7 +88,7 @@ export function audienceOf(card) {
   return { aud: score, audN: Number(band.replace(/\D/g, '')) || null };
 }
 
-/** RT's address for a film title: lower case, words joined by underscores ("m/the_dark_knight"). */
+/** RT's address for a title: lower case, words joined by underscores ("m/the_dark_knight"). */
 export function slugRT(title) {
   // Not fold(): RT keeps a leading "the" ("m/the_dark_knight").
   return decode(String(title)).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
@@ -98,15 +98,32 @@ export function slugRT(title) {
 // Titles compared without spaces or punctuation: "Alien 3" and "Alien³", "Hara-Kiri" and "Harakiri".
 const same = (a, b) => fold(a).replace(/ /g, '') === fold(b).replace(/ /g, '');
 
+/** The addresses RT may have a title at: its name with its year first, then the name alone, then
+    (a film of two words) the words run together ("m/trollhunter"). */
+export function guessRT(t) {
+  const base = slugRT(t.title), at = t.kind === 'shows' ? 'tv/' : 'm/';
+  if (!base) return [];
+  const paths = [`${at}${base}_${t.year}`, at + base];
+  if (at === 'm/' && base.split('_').length === 2) paths.push(at + base.replace('_', ''));
+  return paths;
+}
+
+/** Whether a guessed page is this title's: the same name ("Ghosts (2021)" is Ghosts), a year within
+    two of ours (a foreign film often reaches the US later; a series, within one), and a score, as a
+    page without any is too thin to tell a namesake apart. Many series have only the audience's. */
+export function isRT(r, t) {
+  if (!r || r.missing || !r.year) return false;
+  const series = t.kind === 'shows';
+  return same(r.title.replace(/\s*\(\d{4}\)\s*$/, ''), t.title) && Math.abs(r.year - t.year) <= (series ? 1 : 2) &&
+    (r.score != null || (series && r.aud != null));
+}
+
 /**
- * Films Wikidata has no Rotten Tomatoes link for (or a wrong one): try RT's own addresses,
- * the title with its year first, then the bare title, then (for two words) the words run
- * together ("m/trollhunter"). A page counts only when its title is the same as ours and its
- * year within two of ours (a foreign film often reaches the US a year or two later), so a
- * remake or namesake never does.
+ * Films and series Wikidata has no Rotten Tomatoes link for (or a wrong one): try RT's own
+ * addresses, and keep a page only when it is surely the title's, so a remake or namesake's never is.
  * A recent film (from last year on) is tried again within a week: its score still moves, and its
  * page may not have been up at the last try.
- * titles: [{ id, title, year, recent }]. Cache: { id: { score, n, title, year, path, at } | { none, at } }.
+ * titles: [{ id, kind, title, year, recent }]. Cache: { id: { score, n, title, year, path, at } | { none, at } }.
  */
 export async function findRT(titles, { budgetMin = 12, maxAgeDays = 90, recentDays = 6, cacheName = 'rt-guess' } = {}) {
   const cache = loadCache(cacheName);
@@ -117,16 +134,13 @@ export async function findRT(titles, { budgetMin = 12, maxAgeDays = 90, recentDa
   let n = 0, found = 0;
   for (const t of todo) {
     if (Date.now() > deadline) break;
-    const base = slugRT(t.title);
-    if (!base) continue;
+    const paths = guessRT(t);
+    if (!paths.length) continue;
     let hit = null;
-    const paths = [`m/${base}_${t.year}`, `m/${base}`];
-    if (base.split('_').length === 2) paths.push(`m/${base.replace('_', '')}`);
     for (const path of paths) {
       let r;
       try { r = await rtScore(path); } catch (e) { log(`rt find ${path}: ${e.message}`); continue; }
-      // A guessed page must also have a score: an unscored one is too thin to tell a namesake apart.
-      if (r && !r.missing && r.score != null && same(r.title, t.title) && r.year && Math.abs(r.year - t.year) <= 2) { hit = r; break; }
+      if (isRT(r, t)) { hit = r; break; }
     }
     cache[t.id] = hit ? { ...hit, at: Date.now(), p: PARSER } : { none: true, at: Date.now(), p: PARSER };
     n++;
@@ -134,7 +148,7 @@ export async function findRT(titles, { budgetMin = 12, maxAgeDays = 90, recentDa
     if (n % 50 === 0) saveCache(cacheName, cache);
   }
   saveCache(cacheName, cache);
-  log(`rt find: ${n} of ${todo.length} films tried, ${found} found`);
+  log(`rt find: ${n} of ${todo.length} titles tried, ${found} found`);
   return cache;
 }
 

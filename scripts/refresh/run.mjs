@@ -171,9 +171,9 @@ await Promise.all([
     // A catch-up run (--only) keeps to its budget: a quarter of it goes to finding missing pages.
     const findMin = ONLY ? Math.round(BUDGET / 4) : 12;
     await refreshRT(titles, { budgetMin: ONLY ? BUDGET - findMin : BUDGET });
-    // Films with no usable link on Wikidata (none, or one to another film's page): RT's own addresses.
+    // Titles with no usable link on Wikidata (none, or one to another title's page): RT's own addresses.
     const rtc = { ...loadCache('rt-b'), ...loadCache('rt') };
-    const lost = selected().filter((t) => t.kind === 'movies' && (!wd[t.id]?.rt || rtc[t.id]?.mismatch || rtc[t.id]?.missing))
+    const lost = selected().filter((t) => !wd[t.id]?.rt || rtc[t.id]?.mismatch || rtc[t.id]?.missing)
       .map((t) => ({ ...t, recent: t.year >= from }))
       .sort((a, b) => b.recent - a.recent || b.votes - a.votes);
     await findRT(lost, { budgetMin: findMin });
