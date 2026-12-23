@@ -23,6 +23,9 @@ export function slugify(s) {
   return decode(s).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
     .replace(/&/g, ' and ').replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80);
 }
+/** A game's name without trademark signs ("STAR WARS™ Jedi"), which also kept it from matching
+    the same name written without them. */
+export const plainTitle = (s) => decode(s).replace(/[™®©℠]/g, '').replace(/\s+/g, ' ').trim();
 /* Wikidata's broad genres, in IMDb's names. IMDb's dataset now lists some
    titles under a single genre (Batman Begins is only "Crime"), so these
    fill the gaps that would otherwise hide a film from a genre filter. */
@@ -335,8 +338,9 @@ export function articleMatches(article, title) {
   return extra != null && extra.split(' ').every((w) => EDITION_WORDS.has(w));
 }
 
+/** A new game's shelf genre: that of its most-voted tag that has one. */
 export function classifyGame(tags) {
-  for (const t of (tags || []).slice(0, 6)) {
+  for (const t of tags || []) {
     for (const [name, keys] of RULES) if (keys.includes(t)) return name;
   }
   return null;
@@ -389,7 +393,7 @@ export function mergeGames(prevGames, { newApps = [] } = {}) {
   for (const g of prevGames) {
     if (g.steamId) seenSteam.add(g.steamId);
     rows.push(finish({
-      id: g.id, title: g.title, year: g.year, genres: g.genres,
+      id: g.id, title: plainTitle(g.title), year: g.year, genres: g.genres,
       steamId: g.steamId || null,
       mc: g.mc ?? null, mcN: g.mcN ?? null, mcu: g.mcu ?? null, mcuN: g.mcuN ?? null, mcSlug: g.mcSlug ?? null,
       steam: g.steam ?? null, steamN: g.steamN ?? null,
@@ -405,17 +409,17 @@ export function mergeGames(prevGames, { newApps = [] } = {}) {
   for (const a of newApps) {
     if (seenSteam.has(a.appId)) continue;
     const d = details[a.appId];
-    if (!d || d.missing || d.type !== 'game' || d.comingSoon) continue;
+    if (!d || d.missing || d.type !== 'game' || d.comingSoon || d.adult) continue;
     const tg = tags[a.appId];
     seenSteam.add(a.appId);
     // Already listed without a Steam id: give that entry the id rather than adding a twin.
-    const same = byTitle.get(fold(decode(d.name)));
+    const same = byTitle.get(fold(plainTitle(d.name)));
     if (same && (!same.steamId || !same.year || !d.year || Math.abs(same.year - d.year) <= 1)) {
       if (!same.steamId) { same.steamId = a.appId; finish(same); }
       continue;
     }
     rows.push(finish({
-      id: null, title: decode(d.name), year: d.year,
+      id: null, title: plainTitle(d.name), year: d.year,
       genres: [classifyGame(tg?.tags) || 'Action'], steamId: a.appId,
       free: d.isFree || null, day: movies[a.appId]?.day || d.day || null,
     }));

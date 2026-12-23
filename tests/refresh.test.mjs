@@ -1,13 +1,13 @@
 /* Unit tests for the refresh pipeline's matching and cleaning rules. No
    network: these are the pure functions that decide what gets written. */
 import fs from 'node:fs';
-import { slugify, broadGenres, articleMatches, classifyGame, bookGenre, shapeGrid, setCoverFiles, isVideoExtra, mergeCredits, firstOfRel } from '../scripts/refresh/merge.mjs';
+import { slugify, broadGenres, articleMatches, classifyGame, bookGenre, shapeGrid, setCoverFiles, isVideoExtra, mergeCredits, firstOfRel, plainTitle } from '../scripts/refresh/merge.mjs';
 import { episodeTitle, castNames, character } from '../scripts/refresh/imdb.mjs';
 import { tmdbFaces, facesFor } from '../scripts/refresh/castphotos.mjs';
 import { tmdbPoster } from '../scripts/refresh/posters.mjs';
 import { releaseInfo, releaseDue, service, primaryDay, VERSION } from '../scripts/refresh/releases.mjs';
 import { publishedOn } from '../scripts/refresh/books.mjs';
-import { reviewSummary } from '../scripts/refresh/steam.mjs';
+import { reviewSummary, tagsOf, listed } from '../scripts/refresh/steam.mjs';
 import { screenTags, screenBroad, screenCountries, gameTags, bookGenres, bookTags, clientTaxonomy } from '../scripts/refresh/taxonomy.mjs';
 import { fold } from '../scripts/refresh/lib.mjs';
 import { assess } from '../scripts/refresh/health.mjs';
@@ -168,6 +168,15 @@ ok('game awards use a minus sign', category('The Game Awards − Best Art Direct
 ok('an award with no categories', category("Palme d'Or", "Palme d'Or") === '' && category('Booker Prize', 'Booker Prize') === '');
 ok('a prize for a kind of book', category('Pulitzer Prize for Fiction', 'Pulitzer Prize') === 'Fiction');
 
+console.log('steam list and tags');
+const tagNames = new Map([[1, 'Metroidvania'], [2, 'Difficult'], [3, 'Indie']]);
+ok('tags by name, most-voted first, unknown ones left out', JSON.stringify(tagsOf({ tags: [{ tagid: 3, weight: 5 }, { tagid: 9, weight: 99 }, { tagid: 1, weight: 40 }, { tagid: 2, weight: 12 }] }, tagNames)) === '["Metroidvania","Difficult","Indie"]');
+ok('a game without tags has none', tagsOf({}, tagNames).length === 0 && tagsOf(null, tagNames).length === 0);
+const app = (appid, n) => ({ appid, name: 'G' + appid, reviews: { summary_filtered: { review_count: n, percent_positive: 90 } } });
+ok('the games with enough reviews', JSON.stringify(listed({ store_items: [app(1, 20000), app(2, 999), { appid: 3, name: 'New' }, app(0, 5000), app(4, 1000)] }, 1000)) === '[{"appId":1,"name":"G1","reviews":20000},{"appId":4,"name":"G4","reviews":1000}]' && listed(null, 1).length === 0);
+ok('names without trademark signs', plainTitle('STAR WARS\u2122 Republic Commando\u2122') === 'STAR WARS Republic Commando' && plainTitle(' EA SPORTS FC\u2122 26') === 'EA SPORTS FC 26' && plainTitle('Call of Duty\u00ae 2') === 'Call of Duty 2' && plainTitle(undefined) === '');
+ok('a genre from the first tag that has one, however far down', classifyGame(['Choices Matter', 'Story Rich', 'Superhero', 'Singleplayer', 'Comedy', 'Nudity', 'Interactive Fiction']) === 'Adventure' && classifyGame(['Difficult', 'Metroidvania', 'Platformer']) === 'Metroidvania' && classifyGame(['Indie']) === null);
+
 console.log('book covers');
 ok('a kept cover is named for its Open Library id', coverStem({ cover: 12836879, gr: '1' }) === '12836879');
 ok('no Open Library cover: the Goodreads one, by Goodreads id', coverStem({ gr: '1237398' }, { 1237398: { img: 'https://example.org/c.jpg' } }) === 'g1237398');
@@ -190,6 +199,9 @@ ok('RT pages that stop giving the audience score are a problem', /audience/.test
 ok('a failed step is a problem', /rt: failed/.test(run([{ name: 'rt', seconds: 1, error: 'timeout' }], { rt: entries(100, 88) }).problems.join()));
 ok('a crawl that shrank is a problem', /shrank/.test(run(['metacritic'], { 'mc-movies': new Array(5000), 'mc-tv': new Array(3300) }, { 'mc-movies': 17000, 'mc-tv': 3300 }).problems.join()));
 ok('notes from the run are problems', !run(['rt'], { rt: entries(100, 88) }, {}, ['books: would have shrunk']).ok);
+const reasked = Object.fromEntries([...Array(60)].map((_, i) => [i, { none: true, again: 1, at: now }]));
+ok('posters TMDB had none for last time either are not a problem, new ones without are',
+  run(['posters'], { 'tmdb-posters': reasked }).ok && !run(['posters'], { 'tmdb-posters': { ...reasked, ...Object.fromEntries([...Array(50)].map((_, i) => ['n' + i, { none: true, at: now }])) } }).ok);
 ok('episodes that came back empty are a problem', /IMDb episodes/.test(run(['episodes'], { 'imdb-episodes': {} }, { 'imdb-episodes': 2800 }).problems.join()));
 
 console.log('episode grids');

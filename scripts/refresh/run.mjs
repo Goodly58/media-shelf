@@ -24,7 +24,7 @@ import { refreshReviews, refreshTags, popularApps, appDetails, refreshAssets } f
 import { refreshBooks, refreshEditionCovers } from './books.mjs';
 import { resolveTvmaze } from './tvmaze.mjs';
 import { crawlGenreLists } from './goodreads-lists.mjs';
-import { mergeScreen, mergeGames, mergeBooks, setCoverFiles, episodeGrids, creditLists, slugify, articleMatches } from './merge.mjs';
+import { mergeScreen, mergeGames, mergeBooks, setCoverFiles, episodeGrids, creditLists, slugify, plainTitle, articleMatches } from './merge.mjs';
 import { refreshCastPhotos } from './castphotos.mjs';
 import { storeCovers, pruneCovers } from './covers.mjs';
 import { refreshGameTrailers, attachGameTrailers } from './gametrailers.mjs';
@@ -115,14 +115,20 @@ await Promise.all([
     await resolveTvmaze(ids, { budgetMin: Math.min(20, BUDGET), again: new Set(ids.filter((id) => !rc[id]?.day)) });
   }),
   step('steamlist', async () => {
-    // New popular games: SteamSpy's listing, then the store says whether each is a released game.
-    const pop = await popularApps({ pages: 6 });
+    // New popular games: every game on Steam with its reviews, then the store page of each big one
+    // the catalogue lacks. One with no page, or not out yet when it was asked, is asked again.
+    const pop = await popularApps();
     saveCache('steam-popular', pop);
     const have = new Set(before.games.map((g) => g.steamId).filter(Boolean));
     const details = loadCache('steam-details');
-    for (const a of pop) {
-      if (a.reviews < MIN_STEAM_REVIEWS || have.has(a.appId) || details[a.appId]) continue;
-      details[a.appId] = (await appDetails(a.appId)) || { missing: true };
+    const todo = pop.filter((a) => {
+      const d = details[a.appId];
+      return a.reviews >= MIN_STEAM_REVIEWS && !have.has(a.appId) && !(d && 'adult' in d && !d.comingSoon);
+    });
+    log(`steam list: ${todo.length} big games to look up`);
+    for (const a of todo) {
+      try { details[a.appId] = (await appDetails(a.appId)) || { missing: true }; }
+      catch (e) { log(`steam page ${a.appId}: ${e.message}`); }
     }
     saveCache('steam-details', details);
   }),
@@ -195,8 +201,9 @@ await Promise.all([
     await refreshCastPhotos(selected().map((t) => ({ id: t.id, kind: t.kind, votes: t.votes })), { budgetMin: BUDGET });
   }),
   step('gametrailers', async () => {
-    // Steam's own trailers for the games in the trailer feed, the most reviewed games first.
-    const ids = before.games.filter((g) => g.steamId).sort((a, b) => (b.steamN || 0) - (a.steamN || 0)).map((g) => g.steamId);
+    // Steam's own trailers for the games in the trailer feed, new ones too, the most reviewed first.
+    const n = new Map([...loadCache('steam-popular', []).map((a) => [a.appId, a.reviews]), ...before.games.map((g) => [g.steamId, g.steamN || 0])]);
+    const ids = steamIds().sort((a, b) => (n.get(b) || 0) - (n.get(a) || 0));
     await refreshGameTrailers(ids, { budgetMin: BUDGET });
   }),
   step('steam', async () => {
@@ -209,8 +216,8 @@ await Promise.all([
     const mcg = loadCache('mc-games');
     const stale = Date.now() - 30 * 864e5;
     const pop = new Map(loadCache('steam-popular', []).map((a) => [a.appId, a]));
-    const jobs = before.games.map((g) => ({ key: g.id, title: g.title, year: g.year, appId: g.steamId, slug: g.mcSlug }));
-    for (const id of steamIds()) if (!before.games.some((g) => g.steamId === id)) jobs.push({ key: 'steam:' + id, title: pop.get(id)?.name, appId: id });
+    const jobs = before.games.map((g) => ({ key: g.id, title: plainTitle(g.title), year: g.year, appId: g.steamId, slug: g.mcSlug }));
+    for (const id of steamIds()) if (!before.games.some((g) => g.steamId === id)) jobs.push({ key: 'steam:' + id, title: plainTitle(pop.get(id)?.name), appId: id });
     // Due: never asked, asked a month ago, or (for a game Steam gives no release date) asked before
     // Metacritic's release dates were kept, those first.
     const steamDays = loadCache('steam-movies');

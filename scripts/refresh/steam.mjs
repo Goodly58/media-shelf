@@ -1,5 +1,7 @@
-/* Steam: review scores and artwork from the store's own browse API, player tags from SteamSpy,
-   and the list of popular PC games for discovering titles the catalogue is missing. */
+/* Steam: review scores, artwork and player tags from the store's own browse API, and every game on
+   Steam with its review count from the store's search, for finding the ones the catalogue lacks.
+   (The list and the tags came from SteamSpy until December 2026: its list missed hundreds of big
+   games, it had no tags for many new ones, and its server was too busy to answer most Mondays.) */
 import { get, log, loadCache, saveCache } from './lib.mjs';
 import { steamDate } from './gametrailers.mjs';
 
@@ -43,47 +45,75 @@ export async function refreshReviews(appIds, { budgetMin = 60, maxAgeDays = 14 }
   return cache;
 }
 
-/** Player tags (most-voted first) for one app, from SteamSpy. */
-export async function steamTags(appId) {
-  const j = await get(`https://steamspy.com/api.php?request=appdetails&appid=${appId}`, { paceMs: 1100 });
-  if (!j || !j.appid) return null;
-  const tags = Object.entries(j.tags || {}).sort((a, b) => b[1] - a[1]).map(([t]) => t);
-  return { tags, name: j.name, positive: j.positive, negative: j.negative };
+/** A browse API item's player tags by name, most-voted first. names: { tagid: name }. */
+export function tagsOf(it, names) {
+  return ((it && it.tags) || []).slice().sort((a, b) => (b.weight || 0) - (a.weight || 0)).map((t) => names.get(t.tagid)).filter(Boolean);
 }
 
-export async function refreshTags(appIds, { budgetMin = 60, maxAgeDays = 90 } = {}) {
+/* Player tags, 50 games a request. A game the store no longer lists, or shows without tags,
+   keeps the ones it had. */
+export async function refreshTags(appIds, { budgetMin = 60, maxAgeDays = 30 } = {}) {
   const cache = loadCache('steam-tags');
   const stale = Date.now() - maxAgeDays * 864e5;
   const deadline = Date.now() + budgetMin * 60e3;
-  const todo = appIds.filter((id) => !cache[id] || cache[id].at < stale);
+  const todo = appIds.filter((id) => !cache[id] || cache[id].at < stale || !(cache[id].tags || []).length);
   log(`steam tags: ${todo.length} of ${appIds.length} due`);
+  if (!todo.length) return cache;
+  const list = await get('https://api.steampowered.com/IStoreService/GetTagList/v1/?language=english', { paceMs: 1500 });
+  const names = new Map((list?.response?.tags || []).map((t) => [t.tagid, t.name]));
+  if (!names.size) throw new Error('steam tags: no list of tag names');
   let done = 0;
-  for (const id of todo) {
+  for (let i = 0; i < todo.length; i += 50) {
     if (Date.now() > deadline) break;
-    try { const r = await steamTags(id); cache[id] = { ...(r || { tags: [] }), at: Date.now() }; }
-    catch (e) { log(`steamspy ${id}: ${e.message}`); continue; }
-    if (++done % 100 === 0) { saveCache('steam-tags', cache); log(`steam tags: ${done}/${todo.length}`); }
+    let j;
+    try { j = await browse(todo.slice(i, i + 50), { include_tag_count: 20 }); }
+    catch (e) { log(`steam tags batch ${i}: ${e.message}`); continue; }
+    for (const it of j?.response?.store_items || []) {
+      if (!it || it.success !== 1 || !it.appid) continue;
+      const tags = tagsOf(it, names);
+      cache[it.appid] = { tags: tags.length ? tags : cache[it.appid]?.tags || [], at: Date.now() };
+      done++;
+    }
   }
   saveCache('steam-tags', cache);
+  log(`steam tags: ${done} read`);
   return cache;
 }
 
-/**
- * Popular apps from SteamSpy's owner-sorted listing (1,000 per page; SteamSpy
- * asks for one such request a minute).
- */
-export async function popularApps({ pages = 6 } = {}) {
-  const out = [];
-  for (let p = 0; p < pages; p++) {
-    const j = await get(`https://steamspy.com/api.php?request=all&page=${p}`, { paceMs: 61000, timeout: 120000 });
-    if (!j) break;
-    for (const a of Object.values(j)) out.push({ appId: a.appid, name: a.name, reviews: (a.positive || 0) + (a.negative || 0) });
-    log(`steamspy page ${p}: ${out.length} apps`);
-  }
-  return out;
+/** The games in a store search answer with at least min reviews: [{ appId, name, reviews }]. */
+export function listed(r, min) {
+  return ((r && r.store_items) || []).map((i) => ({ appId: i.appid, name: i.name, reviews: reviewSummary(i).n })).filter((a) => a.appId && a.reviews >= min);
 }
 
-/** Store metadata: is it a game, when did it release, is it still listed. */
+/**
+ * Every released game on Steam with at least min reviews, from the store's search: all of its
+ * games (some 145,000) in the order of their ids, 1,000 a request. A page that will not come is
+ * left for next week, unless several will not.
+ */
+export async function popularApps({ min = 1000 } = {}) {
+  const out = new Map();
+  let failed = 0;
+  for (let start = 0, total = 1; start < total; start += 1000) {
+    const input = {
+      query: { start, count: 1000, sort: 2, filters: { released_only: true, type_filters: { include_games: true } } },
+      context: { language: 'english', country_code: 'US', steam_realm: 1 }, data_request: { include_reviews: true },
+    };
+    let r = null;
+    try { r = (await get(`https://api.steampowered.com/IStoreQueryService/Query/v1/?input_json=${encodeURIComponent(JSON.stringify(input))}`, { paceMs: 800, timeout: 60000 }))?.response; }
+    catch (e) { log(`steam list at ${start}: ${e.message}`); }
+    if (!r?.metadata?.total_matching_records) {
+      if (!start || ++failed > 5) throw new Error('the store search stopped answering');
+      continue;
+    }
+    total = r.metadata.total_matching_records;
+    for (const a of listed(r, min)) out.set(a.appId, a);
+  }
+  log(`steam list: ${out.size} games with ${min}+ reviews${failed ? `, ${failed} pages missing` : ''}`);
+  return [...out.values()];
+}
+
+/** Store metadata: is it a game, when did it release, is it still listed, is it for adults only
+    (Steam's own label for explicit sexual content, id 3). */
 export async function appDetails(appId) {
   const j = await get(`https://store.steampowered.com/api/appdetails?appids=${appId}&l=english`, { paceMs: 1600 });
   const d = j?.[appId];
@@ -94,6 +124,7 @@ export async function appDetails(appId) {
     type: x.type, name: x.name, year, day: steamDate(x.release_date?.date), comingSoon: Boolean(x.release_date?.coming_soon),
     genres: (x.genres || []).map((g) => g.description),
     isFree: Boolean(x.is_free),
+    adult: (x.content_descriptors?.ids || []).includes(3),
   };
 }
 
