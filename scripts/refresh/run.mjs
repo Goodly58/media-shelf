@@ -213,7 +213,7 @@ await Promise.all([
       const titles = all.filter((t) => t.kind === kind), found = matchScreen(titles, loadCache(list, []), wd, prefix, owners);
       for (const t of titles) {
         const m = found.get(t.id), slug = m?.slug || t.prev?.mcSlug || mcLink(wd[t.id]?.mc, prefix);
-        if (slug && m?.how !== 'imdb') jobs.push({ ...t, slug, rank: m?.how !== 'wikidata' ? 0 : kind === 'shows' ? 1 : 2 });
+        if (slug) jobs.push({ ...t, slug, rank: !m || m.how === 'title' ? 0 : kind === 'shows' ? 1 : 2 });
       }
     }
     await checkOwners(jobs.sort((a, b) => a.rank - b.rank || b.votes - a.votes), { budgetMin: ONLY ? BUDGET : Math.min(20, BUDGET) });

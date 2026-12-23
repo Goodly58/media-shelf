@@ -62,14 +62,17 @@ export async function crawlFinder(type, { fromYear = 1910, budgetMin = 30 } = {}
 }
 
 /**
- * Attach Metacritic scores to films/series. Match order, most exact first:
- * the IMDb id Metacritic embeds in its own artwork, the slug Wikidata
- * records, then a unique title + year match.
+ * Attach Metacritic scores to films/series. Match order, most exact first: the IMDb id a page was
+ * found to have (checkOwners), or failing that the one in its artwork's file name; the slug Wikidata
+ * records; then the same name with a year within one, the nearest first. A match by name is only a
+ * candidate until its page has been asked (merge.mjs). owners: the mc-own cache.
  */
 export function matchScreen(titles, mcRows, wikidata, kindPrefix, owners = {}) {
   const byImdb = new Map(), bySlug = new Map(), byKey = new Map();
+  const asked = new Map(titles.map((t) => owners[t.id]).filter((o) => o?.imdb).map((o) => [o.slug, o.imdb]));
   for (const r of mcRows) {
-    if (r.imdb) byImdb.set(r.imdb, r);
+    const id = asked.get(r.slug) || r.imdb;
+    if (id) byImdb.set(id, r);
     bySlug.set(r.slug, r);
     const k = fold(r.title.replace(/\s*\((re-release|\d{4})\)\s*$/i, ''));
     if (!byKey.has(k)) byKey.set(k, []);
@@ -81,7 +84,7 @@ export function matchScreen(titles, mcRows, wikidata, kindPrefix, owners = {}) {
 
   for (const t of titles) {
     const r = byImdb.get(t.id);
-    if (r) claim(t, r, 'imdb');
+    if (r && !notOwn(owners, t.id, r.slug)) claim(t, r, 'imdb');
   }
   for (const t of titles) {
     if (result.has(t.id)) continue;
@@ -90,13 +93,11 @@ export function matchScreen(titles, mcRows, wikidata, kindPrefix, owners = {}) {
     const r = slug && bySlug.get(slug);
     if (r && !used.has(r.mcId) && !notOwn(owners, t.id, r.slug)) claim(t, r, 'wikidata');
   }
-  // Title matching only for films: TV seasons are separate Metacritic entries with
-  // their own names, so a title match can attach one season's score to another show.
-  if (kindPrefix !== 'movie') return result;
   for (const t of titles) {
     if (result.has(t.id) || !t.year) continue;
-    const cands = (byKey.get(fold(t.title)) || []).filter((r) => !used.has(r.mcId) && !notOwn(owners, t.id, r.slug) && Math.abs((r.year || 0) - t.year) <= 1);
-    if (cands.length === 1) claim(t, cands[0], 'title');
+    const off = (r) => Math.abs((r.year || 0) - t.year);
+    const [r] = (byKey.get(fold(t.title)) || []).filter((r) => !used.has(r.mcId) && !notOwn(owners, t.id, r.slug) && off(r) <= 1).sort((a, b) => off(a) - off(b));
+    if (r) claim(t, r, 'title');
   }
   return result;
 }
@@ -127,23 +128,28 @@ export async function pageOf(kind, slug) {
 
 /**
  * Ask whose page each title's address is, in the order given, skipping those already asked.
- * titles: [{ id, kind, slug, and what isRT needs }]. Cache mc-own: { id: { slug, own, at } }, own
- * null where there is no such page.
+ * titles: [{ id, kind, slug, and what isRT needs }]. Cache mc-own: { id: { slug, own, imdb, at } },
+ * own null where there is no such page, imdb the page's.
  */
 export async function checkOwners(titles, { budgetMin = 20, cacheName = 'mc-own' } = {}) {
   const cache = loadCache(cacheName), deadline = Date.now() + budgetMin * 60e3;
-  const todo = titles.filter((t) => cache[t.id]?.slug !== t.slug);
-  let done = 0, others = 0, failedRun = 0;
-  for (const t of todo) {
-    if (Date.now() > deadline) break;
-    let page;
-    try { page = await pageOf(t.kind, t.slug); failedRun = 0; }
-    catch (e) { log(`metacritic page ${t.kind}/${t.slug}: ${e.message}`); if (++failedRun >= 20) break; continue; }
-    const own = page && isOwn(page, t);
-    if (own === false) { others++; log(`metacritic: ${t.kind}/${t.slug} is ${page.title} (${page.year}), not ${t.title} (${t.year})`); }
-    cache[t.id] = { slug: t.slug, own, at: Date.now() };
-    if (++done % 200 === 0) saveCache(cacheName, cache);
-  }
+  // Another title's page asked before its id was kept (December 2026) is asked once more, for the id.
+  const todo = titles.filter((t) => { const c = cache[t.id]; return c?.slug !== t.slug || (c.own === false && !('imdb' in c)); });
+  let at = 0, done = 0, others = 0, failedRun = 0;
+  const ask = async () => {
+    while (at < todo.length && Date.now() < deadline && failedRun < 20) {
+      const t = todo[at++];
+      let page;
+      try { page = await pageOf(t.kind, t.slug); failedRun = 0; }
+      catch (e) { log(`metacritic page ${t.kind}/${t.slug}: ${e.message}`); failedRun++; continue; }
+      const own = page && isOwn(page, t);
+      if (own === false) { others++; log(`metacritic: ${t.kind}/${t.slug} is ${page.title} (${page.year}), not ${t.title} (${t.year})`); }
+      cache[t.id] = { slug: t.slug, own, imdb: page?.imdb || null, at: Date.now() };
+      if (++done % 200 === 0) saveCache(cacheName, cache);
+    }
+  };
+  // Two at a time: get() still starts them 0.7 seconds apart.
+  await Promise.all([ask(), ask()]);
   saveCache(cacheName, cache);
   log(`metacritic pages: ${done} of ${todo.length} asked whose they are, ${others} another title's`);
   return cache;

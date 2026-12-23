@@ -214,6 +214,13 @@ ok('RT audience: none at all', audienceOf(card({ score: '' })).aud === null && a
   const owners = { tt6574146: { slug: 'blame', own: false }, tt0113277: { slug: 'heat', own: true }, tt1094229: { slug: 'heartland', own: false } };
   const before = matchScreen(ours, list, wd, 'movie'), after = matchScreen(ours, list, wd, 'movie', owners);
   ok('Metacritic: a page known to be another title\'s is no match, by name or by Wikidata', before.size === 3 && [...after.keys()].join() === 'tt0113277', [...after.keys()]);
+  // My Bloody Valentine: the remake's page, linked to the 1981 film, goes to the remake by its own id.
+  const valentine = [{ mcId: 4, slug: 'my-bloody-valentine', title: 'My Bloody Valentine', year: 2009, score: 51, n: 11, imdb: 'tt0082782' }];
+  const both = [{ id: 'tt0082782', title: 'My Bloody Valentine', year: 1981 }, { id: 'tt1179891', title: 'My Bloody Valentine', year: 2009 }];
+  const found = matchScreen(both, valentine, {}, 'movie', { tt0082782: { slug: 'my-bloody-valentine', own: false, imdb: 'tt1179891' } });
+  ok('Metacritic: a score goes to the title its page\'s id names', matchScreen(both, valentine, {}, 'movie').get('tt0082782')?.how === 'imdb' && !found.has('tt0082782') && found.get('tt1179891')?.score === 51 && found.get('tt1179891').how === 'imdb');
+  const two = [{ mcId: 5, slug: 'the-catch', title: 'The Catch', year: 2015, score: 60, n: 5, imdb: null }, { mcId: 6, slug: 'the-catch-2016', title: 'The Catch', year: 2016, score: 59, n: 28, imdb: null }], abc = [{ id: 'tt4396862', title: 'The Catch', year: 2016 }];
+  ok('Metacritic: of two of a name, the nearer in year, then the other if it was not ours (series too)', matchScreen(abc, two, {}, 'tv').get('tt4396862').slug === 'the-catch-2016' && matchScreen(abc, two, {}, 'tv', { tt4396862: { slug: 'the-catch-2016', own: false } }).get('tt4396862').slug === 'the-catch' && matchScreen(abc, two, {}, 'tv').get('tt4396862').how === 'title');
   ok('Metacritic: known for that address only', notOwn(owners, 'tt6574146', 'blame') && !notOwn(owners, 'tt6574146', 'blame-2017') && !notOwn({}, 'tt6574146', 'blame') && !notOwn(owners, 'tt6574146', null) && isOwned(owners, 'tt0113277', 'heat') && !isOwned(owners, 'tt0113277', 'heat-1995') && !isOwned({ x: { slug: 'y', own: null } }, 'x', 'y') && !notOwn({ x: { slug: 'y', own: null } }, 'x', 'y'));
 }
 ok('Metacritic users: score and count', JSON.stringify(userOf({ data: { item: { score: 7.1, reviewCount: 2061 } } })) === '{"score":7.1,"n":2061}');

@@ -23,9 +23,10 @@ fs.mkdirSync(CACHE, { recursive: true });
 
 const lastHit = new Map();
 async function pace(host, ms) {
-  const wait = (lastHit.get(host) || 0) + ms - Date.now();
-  if (wait > 0) await sleep(wait);
-  lastHit.set(host, Date.now());
+  // The slot is taken before waiting for it, so requests made at the same time are spaced out too.
+  const at = Math.max(Date.now(), (lastHit.get(host) || 0) + ms);
+  lastHit.set(host, at);
+  if (at > Date.now()) await sleep(at - Date.now());
 }
 
 export class HttpError extends Error {
