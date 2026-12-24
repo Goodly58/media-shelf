@@ -678,7 +678,7 @@
     html += '<div class="row-field"><label>Minimum ' + CONFIG.votes.label + '</label><div class="seg">' +
       '<button class="chip" type="button" data-votes="" aria-pressed="' + !state.votes + '">Any</button>' +
       CONFIG.votes.steps.map(function (v) {
-        return '<button class="chip" type="button" data-votes="' + v + '" aria-pressed="' + (state.votes === v) + '">' + S.compact(v) + '+<small>' + (vc[v] || 0).toLocaleString() + '</small></button>';
+        return '<button class="chip" type="button" data-votes="' + v + '" aria-pressed="' + (state.votes === v) + '">' + S.compact(v) + '+' + (loaded ? '<small>' + (vc[v] || 0).toLocaleString() + '</small>' : '') + '</button>';
       }).join('') + '</div></div>';
     if (ANIME) html += seg(ANIME[0], 'anime', [['', 'Any'], ['only', 'Only'], ['none', 'None']], animeCounts());
     if (kind === 'movies') html += seg('Length', 'len', [['', 'Any'], ['short', 'Under 90 min'], ['mid', '90 to 120 min'], ['long', 'Over 2 hours']]);
@@ -717,11 +717,11 @@
     filtersDlg.querySelectorAll('[data-dec]').forEach(function (c) { c.setAttribute('aria-pressed', String(decadeOn(DECADES[c.getAttribute('data-dec')]))); });
   }
   /* A row of choices, one of them on; with counts, each but the first ("Any") says how many titles it
-     leaves. With no label, the choices alone, for a row built around them. */
+     leaves, once the list is in. With no label, the choices alone, for a row built around them. */
   function seg(label, key, opts, counts) {
     var cur = key === 'show' ? (state.saved ? 'saved' : state.hidden ? 'hidden' : '') : state[key];
     var chips = opts.map(function (o) {
-      return '<button class="chip" type="button" data-seg="' + key + '" data-val="' + o[0] + '" aria-pressed="' + (cur === o[0]) + '">' + o[1] + (counts && o[0] ? '<small>' + (counts[o[0]] || 0).toLocaleString() + '</small>' : '') + '</button>';
+      return '<button class="chip" type="button" data-seg="' + key + '" data-val="' + o[0] + '" aria-pressed="' + (cur === o[0]) + '">' + o[1] + (counts && loaded && o[0] ? '<small>' + (counts[o[0]] || 0).toLocaleString() + '</small>' : '') + '</button>';
     }).join('');
     return label == null ? chips : '<div class="row-field"><label>' + label + '</label><div class="seg" role="group" aria-label="' + label + '">' + chips + '</div></div>';
   }
