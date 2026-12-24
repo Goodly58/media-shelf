@@ -44,8 +44,8 @@ export async function goodreadsByIsbn(isbn) {
 }
 
 /** The same, straight from a known Goodreads book id. */
-export async function goodreadsById(id) {
-  return goodreadsPage(`https://www.goodreads.com/book/show/${id}`);
+export async function goodreadsById(id, retries) {
+  return goodreadsPage(`https://www.goodreads.com/book/show/${id}`, retries);
 }
 
 const MONTH_NAMES = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
@@ -59,8 +59,8 @@ export function publishedOn(html) {
   return m[3] + '-' + String(mon).padStart(2, '0') + '-' + String(day).padStart(2, '0');
 }
 
-async function goodreadsPage(url) {
-  const res = await get(url, { type: 'response', paceMs: 2200, headers: { Accept: 'text/html' } });
+async function goodreadsPage(url, retries = 4) {
+  const res = await get(url, { type: 'response', paceMs: 2200, headers: { Accept: 'text/html' }, retries });
   if (!res) return null;
   const html = await res.text();
   const m = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
@@ -87,6 +87,8 @@ export const bookKey = (b) => fold(b.title) + '|' + fold(b.author || '');
 export async function refreshBooks(books, { budgetMin = 60, maxAgeDays = 45, olOnlyMissing = false } = {}) {
   const ol = loadCache('openlibrary');
   const gr = loadCache('goodreads');
+  // Goodreads refuses some pages run after run, and waiting that out takes two minutes each: { id: when }. One it refused gets one retry, not four.
+  const refused = loadCache('goodreads-refused');
   const stale = Date.now() - maxAgeDays * 864e5;
   const deadline = Date.now() + budgetMin * 60e3;
   const key = (b) => fold(b.title) + '|' + fold(b.author || '');
@@ -107,7 +109,7 @@ export async function refreshBooks(books, { budgetMin = 60, maxAgeDays = 45, olO
     let hit = null, errors = 0, answers = 0;
     // A known Goodreads id is exact; ISBNs are the fallback.
     if (b.gr) {
-      try { const r = await goodreadsById(b.gr); answers++; if (r) hit = { ...r, isbn: r.isbn || b.isbn || null }; } catch (e) { errors++; log(`goodreads ${b.gr}: ${e.message}`); }
+      try { const r = await goodreadsById(b.gr, refused[b.gr] ? 1 : 4); answers++; delete refused[b.gr]; if (r) hit = { ...r, isbn: r.isbn || b.isbn || null }; } catch (e) { errors++; refused[b.gr] = Date.now(); log(`goodreads ${b.gr}: ${e.message}`); }
     }
     for (const isbn of hit ? [] : isbns) {
       let r;
@@ -122,7 +124,7 @@ export async function refreshBooks(books, { budgetMin = 60, maxAgeDays = 45, olO
     if (hit) ok++;
     if (n % 25 === 0) { saveCache('openlibrary', ol); saveCache('goodreads', gr); log(`books: ${n} checked, ${ok} verified, ${failed} failed`); }
   }
-  saveCache('openlibrary', ol); saveCache('goodreads', gr);
+  saveCache('openlibrary', ol); saveCache('goodreads', gr); saveCache('goodreads-refused', refused);
   log(`books: ${n} checked, ${ok} verified, ${failed} failed`);
   return { ol, gr, key };
 }

@@ -621,6 +621,8 @@ export function grPage(gr) {
   const pages = new Map(Object.values(gr).filter((g) => g.id && g.rating && g.genres?.length).map((g) => [g.id, g]));
   return (b) => pages.get(b.gr) || null;
 }
+/** An author as Goodreads has them, without its doubled spaces ("Stephen  King") and full-width letters. */
+export const authorName = (a) => String(a || '').replace(/[\uff01-\uff5e]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/\s+/g, ' ').trim();
 // Shelved as manga by some of Goodreads' readers, but a Canadian comic and a novel.
 const NOT_MANGA = new Set(['scott-pilgrims-precious-little-life-omalley', 'all-you-need-is-kill-sakurazaka']);
 
@@ -722,6 +724,7 @@ export function mergeBooks(prevBooks) {
     if (!byKey.has(k) || (r.ratings || 0) > (byKey.get(k).ratings || 0)) byKey.set(k, r);
   }
   const out = [...byKey.values()];
+  for (const r of out) r.author = authorName(r.author);
   for (const r of out) if (FIRST[r.id]) { r.year = FIRST[r.id]; if (Number(String(r.day || '').slice(0, 4)) !== r.year) r.day = null; }
   tidy(out);
   const ids = new Set();

@@ -6,7 +6,8 @@ import { ROOT, fold } from './lib.mjs';
 import { bookGenres } from './taxonomy.mjs';
 
 /** manga.json: names { a series' name in Japanese or on another edition: the one it goes by in English },
-    also { Goodreads id: title }, popular series that none of the lists read has. */
+    also { Goodreads id: title }, popular series that none of the lists read has;
+    novels { Goodreads id: title }, on those lists and shelved as manga, but prose: the novel a manga was made from, illustrated stories. */
 export const MANGA = JSON.parse(fs.readFileSync(path.join(ROOT, 'scripts', 'refresh', 'manga.json'), 'utf8'));
 export const GENRE = 'Manga & Comics';
 export const isManga = (b) => (b.genres || []).includes(GENRE);
@@ -77,6 +78,7 @@ export function mangaFound(lists, read = () => null) {
   const has = new Set(out.map((b) => b.gr));
   for (const [gr, title] of Object.entries(MANGA.also)) if (!has.has(gr)) out.push({ title, author: '', gr, also: true });
   return out.filter((b) => {
+    if (MANGA.novels[b.gr]) return false;
     const page = b.page = read(b);
     if (page && b.also) Object.assign(b, { author: page.author, rating: page.rating, ratings: page.count });
     return !NOT_ONE(b) && (!page || shelvedManga(page.genres));
@@ -100,7 +102,8 @@ function standsFor(entries, listed, raws) {
  * The books of `listed` (the shelf's manga) and `found` (Goodreads' lists), by series:
  * [{ pick, own: the best of the listed ones, members: the listed ones }]; pick is own unless the lists have a better one.
  * Same name, or the same author and number of ratings: Goodreads counts those per work, so
- * "鬼滅の刃 1 [Kimetsu no Yaiba 1]" and "Demon Slayer, Vol. 1" are found to be one. Once taken in, an
+ * "鬼滅の刃 1 [Kimetsu no Yaiba 1]" and "Demon Slayer, Vol. 1" are found to be one (and "Stepping on
+ * Roses, Vol. 1" and "Hadashi de Bara wo Fume": a title without a number is a first volume's). Once taken in, an
  * edition stays so (wasGr), whatever its number of ratings does next.
  */
 export function bySeries(listed, found) {
@@ -108,7 +111,7 @@ export function bySeries(listed, found) {
   for (const b of [...listed, ...found]) if (!b.gr || !byGr.has(b.gr)) { all.push(b); if (b.gr) byGr.add(b.gr); }
   // Goodreads' count for a listed book as the lists have it, so that both were read at one time.
   const now = new Map(found.map((b) => [b.gr, b.ratings])), count = all.map((b) => now.get(b.gr) || b.ratings || 0);
-  const vols = all.map((b) => mangaTitle(b.title).vol);
+  const vols = all.map((b) => Math.max(mangaTitle(b.title).vol, 1));
   const parent = all.map((_, i) => i);
   const root = (i) => { while (parent[i] !== i) i = parent[i] = parent[parent[i]]; return i; };
   const join = (i, j) => { parent[root(j)] = root(i); };

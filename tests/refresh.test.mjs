@@ -1,7 +1,7 @@
 /* Unit tests for the refresh pipeline's matching and cleaning rules. No
    network: these are the pure functions that decide what gets written. */
 import fs from 'node:fs';
-import { slugify, broadGenres, articleMatches, classifyGame, bookGenre, shapeGrid, setCoverFiles, isVideoExtra, mergeCredits, firstOfRel, plainTitle, sameGame, oneEntryEach, onePerPage, rtPage, tidy, volume, laterVolumes, bookYear, lendPosters } from '../scripts/refresh/merge.mjs';
+import { slugify, broadGenres, articleMatches, classifyGame, bookGenre, shapeGrid, setCoverFiles, isVideoExtra, mergeCredits, firstOfRel, plainTitle, sameGame, oneEntryEach, onePerPage, rtPage, tidy, volume, laterVolumes, bookYear, lendPosters, authorName } from '../scripts/refresh/merge.mjs';
 import { MANGA, mangaTitle, seriesKey, shelfTitle, mangaFound, mangaToRead, listManga } from '../scripts/refresh/manga.mjs';
 import { parseList } from '../scripts/refresh/goodreads-lists.mjs';
 import { episodeTitle, castNames, character, animeFilm } from '../scripts/refresh/imdb.mjs';
@@ -512,6 +512,13 @@ const novelPage = (b) => (b.gr === '41' ? { rating: 4, count: 9000, genres: ['Li
 ok('nor does one whose page turns out to be a novel', mangaToRead([], mangaFound({ 41: { gr: '41', title: 'Both, Vol. 1', author: 'A', count: 9000, genre: M[0] }, 42: { gr: '42', title: 'Both, Vol. 1', author: 'B', count: 2000, genre: M[0] } }, novelPage).filter(onHand)).map((b) => b.gr).join() === '42');
 const bastard = mangaFound({ 51: { gr: '51', title: 'Bastard!!, Vol. 1', author: 'Kazushi Hagiwara', count: 237, genre: M[0] } });
 ok('a series added by hand is read, whatever else has its name', mangaToRead([], bastard).some((b) => MANGA.also[b.gr] === 'Bastard, Vol. 1') && mangaToRead([], bastard).length === Object.keys(MANGA.also).length);
+const twice = [['61', 'Stepping on Roses, Vol. 1', 9217], ['62', 'Hadashi no Bara', 9217], ['63', 'Tail of the Moon, Vol. 1', 5852], ['64', 'Tail of the Moon, Vol. 2', 5852], ['65', 'The Other Hanzo', 5790]]
+  .map(([gr, title, ratings]) => ({ id: 'r' + gr, title, author: 'Rinko Ueda', gr, ratings, genres: M }));
+listManga(twice, [], rowOf);
+ok('a series under two names, one without its volume, is one entry', twice.map((r) => r.id).join() === 'r61,r63,r65' && twice[0].was.join() === 'r62', twice.map((r) => r.id));
+ok('the novel a manga was made from is not listed as one', !mangaFound({ 16599: { gr: '16599', title: 'Vampire Hunter D', author: 'Hideyuki Kikuchi', count: 6796, genre: M[0] } }).some((b) => b.gr === '16599') && Object.keys(MANGA.novels).every((id) => /^\d+$/.test(id) && !MANGA.also[id]));
+ok('names in Spanish, French or romanised, in English', ['El almanaque de mi padre', 'Rohan en el Louvre', 'Veil T01: Température orange', 'Tomo-chan wa Onna no ko, Vol. 1', 'The Liminal Zone (Junji Ito)'].map(shelfTitle).join(' | ') === 'A Journal of My Father | Rohan at the Louvre | Veil | Tomo-chan is a Girl!, Vol. 1 | The Liminal Zone', ['El almanaque de mi padre', 'Veil T01: Température orange', 'The Liminal Zone (Junji Ito)'].map(shelfTitle));
+ok('authors, without doubled spaces and full-width letters', authorName('Stephen  King') === 'Stephen King' && authorName('ＧＡＩＮＡＸ') === 'GAINAX' && authorName('CLAMP') === 'CLAMP');
 const firstOut = JSON.parse(fs.readFileSync(new URL('../scripts/refresh/first-published.json', import.meta.url), 'utf8'));
 ok('years by hand: an id and a year each', Object.entries(firstOut).every(([id, y]) => /^[a-z0-9-]+$/.test(id) && Number.isInteger(y) && y > 1000 && y < 2100));
 ok('manga.json: Goodreads ids, each a first volume or a whole book, none listed in Japanese', Object.entries(MANGA.also).every(([id, t]) => /^\d+$/.test(id) && mangaTitle(t).vol <= 1 && shelfTitle(t) === t) && new Set(Object.values(MANGA.also).map(seriesKey)).size === Object.keys(MANGA.also).length, Object.values(MANGA.also).filter((t) => shelfTitle(t) !== t));
