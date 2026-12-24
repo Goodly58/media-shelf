@@ -188,6 +188,7 @@ async function wikidataIds() {
   });
   const out = {}, old = loadCache('fans-wikidata');
   for (const b of json.results.bindings) if (/^tt\d+$/.test(b.imdb.value) && /^\d+$/.test(b.mal.value)) (out[b.imdb.value] = out[b.imdb.value] || []).push(Number(b.mal.value));
+  if (!Object.keys(out).length) throw new Error('none came back');
   if (Object.keys(out).length < Object.keys(old).length * 0.8) { log(`fans: Wikidata's links shrank from ${Object.keys(old).length} to ${Object.keys(out).length}; keeping the old ones`); return old; }
   saveCache('fans-wikidata', out);
   return out;
