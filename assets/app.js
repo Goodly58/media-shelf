@@ -120,6 +120,8 @@
   /* ------------------------------------------------------------- scores */
   function tone(v100) { return v100 == null ? '' : v100 >= 75 ? 'good' : v100 >= 50 ? 'mid' : 'bad'; }
 
+  /* AniList's own colours: green from 75, orange from 60. */
+  function alTone(v) { return v >= 75 ? 'good' : v >= 60 ? 'mid' : 'bad'; }
   var METRICS = {
     imdb: { label: 'IMDb', v: function (r) { return r.imdb; }, badge: function (r) { return r.imdb == null ? '' : '<span class="badge star">' + icon('star') + '<b>' + r.imdb.toFixed(1) + '</b></span>'; } },
     mc: { label: 'Metacritic', v: function (r) { return r.mc; }, badge: function (r) { return r.mc == null ? '' : '<span class="badge ' + tone(r.mc) + '">' + r.mc + '</span>'; } },
@@ -127,6 +129,8 @@
     rt: { label: 'Rotten Tomatoes', v: function (r) { return r.rt; }, badge: function (r) { return r.rt == null ? '' : '<span class="badge ' + (r.rt >= 60 ? 'good' : 'bad') + '">' + r.rt + '%</span>'; } },
     rta: { label: 'Rotten Tomatoes audience', v: function (r) { return r.rta; }, badge: function (r) { return r.rta == null ? '' : '<span class="badge ' + (r.rta >= 60 ? 'good' : 'bad') + '">' + r.rta + '%</span>'; } },
     steam: { label: 'Steam', v: function (r) { return r.steam; }, badge: function (r) { return r.steam == null ? '' : '<span class="badge ' + tone(r.steam) + '">' + r.steam + '%</span>'; } },
+    mal: { label: 'MyAnimeList', v: function (r) { return r.mal; }, badge: function (r) { return r.mal == null ? '' : '<span class="badge star">' + icon('star') + '<b>' + r.mal.toFixed(2) + '</b></span>'; } },
+    al: { label: 'AniList', v: function (r) { return r.al; }, badge: function (r) { return r.al == null ? '' : '<span class="badge ' + alTone(r.al) + '">' + r.al + '%</span>'; } },
     rating: { label: 'Goodreads', v: function (r) { return r.rating; }, badge: function (r) { return r.rating == null ? '' : '<span class="badge star">' + icon('star') + '<b>' + r.rating.toFixed(2) + '</b></span>'; } },
   };
 
@@ -505,7 +509,7 @@
 
   var S = window.Shelf || (window.Shelf = {});
   var api = {
-    icon: icon, esc: esc, compact: compact, KINDS: KINDS, METRICS: METRICS, tone: tone,
+    icon: icon, esc: esc, compact: compact, KINDS: KINDS, METRICS: METRICS, tone: tone, alTone: alTone,
     imgUrl: imgUrl, imgFallback: imgFallback, coverHTML: coverHTML, cardHTML: cardHTML,
     AWARD_NAMES: AWARD_NAMES, awardKeys: awardKeys, awardLine: awardLine,
     isoToday: isoToday, relState: relState, relDate: relDate, relUntil: relUntil, relLabel: relLabel,

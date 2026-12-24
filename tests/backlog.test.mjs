@@ -163,6 +163,9 @@ const CATS = {
 const fromImdb = B.readFinished(IMDB_RATINGS, 'ratings.csv');
 const imdbIds = B.matchFinished(fromImdb, CATS);
 ok('IMDb ratings: rated films and series are watched, by IMDb id', String(imdbIds.movies) === 'tt0111161' && String(imdbIds.shows) === 'tt0903747', JSON.stringify(imdbIds));
+const DUBS = { shows: [{ id: 'tt0247902', title: 'Yu-Gi-Oh! Duel Monsters', year: 2000, was: ['tt0903747'] }] };
+ok("IMDb ratings: an anime's dub is the series that took it in", String(B.matchFinished(fromImdb, DUBS).shows) === 'tt0247902');
+ok('and What next finds it by the dub too', B.build({ items: fromImdb.items, catalogue: [{ id: 'tt0247902', title: 'Yu-Gi-Oh! Duel Monsters', year: 2000, row: DUBS.shows[0] }], kind: 'shows', status: 'any' }).stats.matched === 1);
 ok('an IMDb list that rates nothing says so', B.readFinished(IMDB_WATCHLIST, 'watchlist.csv').error === 'unrated');
 ok('a Letterboxd watchlist is not what was watched', B.readFinished(LETTERBOXD_WATCHLIST, 'watchlist.csv').error === 'watchlist');
 const LETTERBOXD_WATCHED = LETTERBOXD_WATCHLIST + '\n2024-01-08,Whiplash,2014,https://boxd.it/d\n2024-01-09,Sen to Chihiro no kamikakushi,2001,https://boxd.it/e';

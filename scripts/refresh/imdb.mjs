@@ -164,10 +164,11 @@ export function castNames(cast, people) {
 
 /**
  * Every film and series with at least `minVotes` IMDb votes, or `animeVotes` for one that
- * `anime({ id, kind, genres })` says is anime, plus any title in `keep` (ids already in the
- * catalogue), with directors resolved to names.
+ * `anime({ id, kind, genres })` says is anime (`likedVotes` if `liked({ id, title, original, year })`
+ * says it is popular elsewhere), plus any title in `keep` (ids already in the catalogue), with
+ * directors resolved to names.
  */
-export async function loadImdb({ minVotes = 10000, animeVotes = minVotes, anime = () => false, keep = new Set(), withCrew = true } = {}) {
+export async function loadImdb({ minVotes = 10000, animeVotes = minVotes, likedVotes = animeVotes, liked = () => false, anime = () => false, keep = new Set(), withCrew = true } = {}) {
   const ratingsFile = await ensure('title.ratings');
   const basicsFile = await ensure('title.basics');
 
@@ -182,12 +183,15 @@ export async function loadImdb({ minVotes = 10000, animeVotes = minVotes, anime 
     const [id, type, primary, original, isAdult, start, end, runtime, genres] = r;
     const series = SERIES_TYPES.has(type), special = animeFilm(type, Number(runtime));
     if (!series && !special && !FILM_TYPES.has(type)) continue;
-    const rt = ratings.get(id);
-    if (!keep.has(id) && !(rt && rt[1] >= Math.min(minVotes, animeVotes))) continue;
+    const rt = ratings.get(id), votes = rt ? rt[1] : 0;
+    if (!keep.has(id) && votes < Math.min(minVotes, animeVotes, likedVotes)) continue;
     if (isAdult === '1') continue;
     const g = val(genres) ? genres.split(',').filter((x) => x !== 'Adult') : [];
     const kind = series ? 'shows' : 'movies';
-    if (!keep.has(id) && (special || rt[1] < minVotes) && !anime({ id, kind, genres: g })) continue;
+    if (!keep.has(id)) {
+      if ((special || votes < minVotes) && !anime({ id, kind, genres: g })) continue;
+      if (votes < Math.min(minVotes, animeVotes) && !liked({ id, title: primary, original, year: Number(start) })) continue;
+    }
     titles.set(id, {
       id, type, kind,
       title: primary, original: original !== primary ? original : null,

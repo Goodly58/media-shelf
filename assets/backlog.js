@@ -352,7 +352,11 @@
     const kind = params.kind;
     const index = indexCatalogue(params.catalogue || []);
     const byId = new Map();
-    (params.catalogue || []).forEach(function (e) { if (e.id) byId.set(e.id, e); });
+    (params.catalogue || []).forEach(function (e) {
+      // And by the ids of the entries it took in (an anime's English dub).
+      ((e.row && e.row.was) || e.was || []).forEach(function (old) { if (!byId.has(old)) byId.set(old, e); });
+      if (e.id) byId.set(e.id, e);
+    });
     const budget = Number(params.minutes) || 0;
     const floor = Number(params.minScore) || 0;
     const want = params.status || 'todo';
@@ -511,9 +515,11 @@
     const sets = {};
     const add = function (kind, id) { (sets[kind] || (sets[kind] = new Set())).add(id); };
     if (found.source === 'imdb') {
-      const kindOf = new Map();
-      ['movies', 'shows'].forEach(function (k) { (catalogues[k] || []).forEach(function (r) { kindOf.set(r.id, k); }); });
-      found.items.forEach(function (it) { if (kindOf.has(it.imdbId)) add(kindOf.get(it.imdbId), it.imdbId); });
+      const byId = new Map();   // an id, or that of an entry it took in (an anime's English dub): its kind and its id here
+      ['movies', 'shows'].forEach(function (k) {
+        (catalogues[k] || []).forEach(function (r) { [r.id].concat(r.was || []).forEach(function (id) { byId.set(id, [k, r.id]); }); });
+      });
+      found.items.forEach(function (it) { const at = byId.get(it.imdbId); if (at) add(at[0], at[1]); });
     } else if (found.source === 'letterboxd') {
       const films = catalogues.movies || [];
       const index = indexCatalogue(films);

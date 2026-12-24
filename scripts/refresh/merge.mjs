@@ -9,7 +9,8 @@ import path from 'node:path';
 import { loadCache, readData, writeData, fold, decode, log, ROOT, EXCLUDED } from './lib.mjs';
 import { matchScreen, loadOwners, notOwn, metascore, loadMcUsers } from './metacritic.mjs';
 import { loadEpisodes } from './imdb.mjs';
-import { loadAnime, isAnime, fromJapan } from './anime.mjs';
+import { loadAnime, isAnime, fromJapan, FIXED } from './anime.mjs';
+import { loadFans } from './fans.mjs';
 import { SCREEN_TAGS, GAME_TAGS, screenTags, screenBroad, screenCountries, gameTags, bookGenres, bookTags } from './taxonomy.mjs';
 import { loadTrailers } from './trailers.mjs';
 import { coverStem, coverFile } from './covers.mjs';
@@ -85,7 +86,7 @@ export async function mergeScreen(prevMovies, prevShows) {
   const mcUser = loadMcUsers();
   const cats = loadCache('wp-categories');
   const trailer = loadTrailers();
-  const animeList = loadAnime();
+  const animeList = loadAnime(), fans = loadFans();
   const backups = { movies: {}, shows: {} }, prevBackups = { movies: readBackups('movies'), shows: readBackups('shows') };
   const prev = {};
   for (const r of [...prevMovies, ...prevShows]) prev[r.id] = r;
@@ -98,7 +99,7 @@ export async function mergeScreen(prevMovies, prevShows) {
   const eps = await loadEpisodes(new Set(series.map((t) => t.id)));
 
   const build = (t, mc) => {
-    const o = prev[t.id] || {};
+    const o = prev[t.id] || {}, was = (o.was || []).filter((id) => FIXED.dubs[id] === t.id);   // entries it took in (foldDubs)
     const known = Boolean(wd[t.id]);
     const w = wd[t.id] || {};
     const c = cats[t.id]?.cats?.length ? cats[t.id].cats : null;
@@ -134,11 +135,13 @@ export async function mergeScreen(prevMovies, prevShows) {
       imdb: t.imdb, votes: t.votes,
       mc: null, mcN: null, mcu: null, mcuN: null, mcSlug: null,
       rt: null, rtN: null, rta: null, rtaN: null, rtPath: null,
+      ...fanScores(anime ? fans(t.id, 'anime') : {}, o),
       // Series: TVmaze's portrait art first; Wikipedia's lead image is often a logo. TMDB's poster
       // stands in where neither has one (scripts/refresh/posters.mjs).
       img: (t.kind === 'shows' && (tvmaze[t.id]?.img || (/tvmaze/.test(hadImg) ? hadImg : null))) || wikiImg || hadImg ||
         (posters[t.id]?.p ? TMDB_IMG + posters[t.id].p : null),
       wiki: w.wiki || o.wiki || null,
+      was: was.length ? was : null,
       // When a film of this year or last reached (or reaches) cinemas, digital and Blu-ray
       // (releases.mjs); a film TMDB has not been asked about keeps what it had.
       rel: t.kind === 'movies' && t.year >= RECENT ? (releases[t.id] ? releases[t.id].rel || null : o.rel || null) : null,
@@ -159,10 +162,11 @@ export async function mergeScreen(prevMovies, prevShows) {
     // Metacritic's users: the title's own stats (score and count), else the score its listing
     // shows, else the last one. A film with no Metascore can still have users, and a page to link.
     // Stats read from what turned out to be another title's page are no use, nor is a score from them.
-    const theirs = notOwn(owners, t.id, mcUser[t.id]?.slug), u = theirs ? null : mcUser[t.id];
+    // The page can be that of a dub it took in (foldDubs).
+    const theirs = notOwn(owners, t.id, mcUser[t.id]?.slug), u = theirs ? null : mcUser[t.id] || was.map((id) => mcUser[id]).find((x) => x && !x.none);
     if (u && !u.none) { row.mcu = u.score; row.mcuN = u.n; row.mcSlug = row.mcSlug || u.slug; }
     else if (!u && row.mcSlug && m?.slug === row.mcSlug && m.user != null) row.mcu = m.user;
-    else if (!u && !theirs && o.mcu != null && !notOwn(owners, t.id, o.mcSlug)) { row.mcu = o.mcu; row.mcuN = o.mcuN || null; row.mcSlug = row.mcSlug || o.mcSlug || null; }
+    else if (!u && !theirs && o.mcu != null && (was.length || !notOwn(owners, t.id, o.mcSlug))) { row.mcu = o.mcu; row.mcuN = o.mcuN || null; row.mcSlug = row.mcSlug || o.mcSlug || null; }
     // RT's page at the address Wikidata gives, or failing that (or where it has no score and the
     // other has) one found at RT's own address. A page with too few critics for a Tomatometer keeps
     // its count, so the site can say so.
@@ -193,9 +197,10 @@ export async function mergeScreen(prevMovies, prevShows) {
   };
 
   const built = films.map((t) => [t, build(t, mcFilm)]);
-  const movies = built.filter(([t, row]) => row.tags.includes('Anime') || !isVideoExtra(t.type, row)).map(([, row]) => row);
-  if (built.length > movies.length) log(`films: ${built.length - movies.length} home-video extras left out`);
-  const shows = series.map((t) => build(t, mcShow));
+  const all = built.filter(([t, row]) => row.tags.includes('Anime') || !isVideoExtra(t.type, row)).map(([, row]) => row);
+  if (built.length > all.length) log(`films: ${built.length - all.length} home-video extras left out`);
+  const movies = foldDubs(all), shows = foldDubs(series.map((t) => build(t, mcShow)));
+  for (const k of ['movies', 'shows']) for (const id of Object.keys(FIXED.dubs)) delete backups[k][id];
   for (const l of [movies, shows]) onePerPage(l);
   tidy(movies);
   tidy(shows);
@@ -232,6 +237,35 @@ export function lendPosters(rows) {
   if (n) log(`posters: ${n} anime show their series' own`);
 }
 
+/** MyAnimeList's and AniList's scores (fans.mjs) as a row has them. Null (not looked for yet): those it had; an entry MyAnimeList was not read for: the score it had. */
+export function fanScores(now, had) {
+  const out = {};
+  for (const k of ['mal', 'malN', 'malId', 'al', 'alN', 'alId']) out[k] = (now || had)[k] ?? null;
+  if (now?.unread && now.malId === had.malId) { out.mal = had.mal ?? null; out.malN = had.malN ?? null; }
+  return out;
+}
+
+/**
+ * IMDb lists the English dub of a few series apart (anime.json, dubs: { its id: the series' }). The series alone
+ * stays, with whatever scores only its dub had, and remembers the dub's id: saved titles and links follow it.
+ * It goes by the dub's name, the one people look for (Yu-Gi-Oh!, for Yu-Gi-Oh! Duel Monsters).
+ */
+export function foldDubs(rows, dubs = FIXED.dubs) {
+  const by = new Map(rows.map((r) => [r.id, r]));
+  return rows.filter((r) => {
+    const own = by.get(dubs[r.id]);
+    if (!own) return true;
+    for (const l of [['mc', 'mcN'], ['mcu', 'mcuN'], ['rt', 'rtN'], ['rta', 'rtaN']]) {
+      const page = l[0][0] === 'm' ? 'mcSlug' : 'rtPath';
+      if (own[l[0]] == null && r[l[0]] != null && (!own[page] || own[page] === r[page])) for (const k of [...l, page]) own[k] = r[k];
+    }
+    for (const k of ['yt', 'blurb', 'wiki', 'img']) if (own[k] == null) own[k] = r[k];
+    if (fold(own.title) !== fold(r.title)) { if (own.alt && fold(own.alt) === fold(r.title)) own.alt = own.title; own.title = r.title; }
+    own.was = [...new Set([...(own.was || []), r.id])];
+    return false;
+  });
+}
+
 /** Which of a title's two Rotten Tomatoes reads counts: the page Wikidata links, or the one found at
     RT's own address when that one is no use or has no score (Thrash's link is to an empty double). */
 export function rtPage(linked, found) {
@@ -244,7 +278,7 @@ export function rtPage(linked, found) {
  * A Rotten Tomatoes page is one title's. Where two of ours point to the same one (Wikidata gives a
  * remake's page to the first film as well), it stays with the one its address names, or else the
  * better known, and the others go without its scores. A series IMDb lists twice keeps them on both,
- * under one name or its original one (Yu-Gi-Oh! and Yu-Gi-Oh! Duel Monsters).
+ * under one name or its original one.
  */
 export function onePerPage(rows) {
   const at = new Map();
@@ -331,7 +365,8 @@ export function episodeGrids(shows) {
   const fresh = loadCache('imdb-episodes', null), prev = fresh ? null : readEpisodes();
   const out = {};
   for (const r of shows) {
-    const g = fresh ? shapeGrid(fresh[r.id]) : prev[r.id];
+    // Dragon Ball Z is one season of 291 episodes on IMDb, which makes no grid, but its dub has them by season.
+    const g = [r.id, ...(r.was || [])].map((id) => (fresh ? shapeGrid(fresh[id]) : prev[id])).find(Boolean);
     r.epg = g ? [g.n.length, Math.max(...g.r.map((l) => l.length))] : null;
     if (g) out[r.id] = g;
   }
@@ -657,6 +692,7 @@ export function mergeBooks(prevBooks) {
       blurb: b.blurb || null,
       cv: b.cv || null,   // replaced by setCoverFiles, which keeps it while a new cover is on its way
       was: b.was || null, wasGr: b.wasGr || null,   // ids of entries it took in (a series' later volumes), here and on Goodreads
+      ...fanScores(null, b),   // set below, for manga
       day: b.day || null,   // when it first came out (Goodreads' "First published"), for Newest within a year
     };
     if (g && g.rating) { row.rating = g.rating; row.ratings = g.count; row.gr = g.id || row.gr; row.isbn = g.isbn || row.isbn; if (g.pub) row.day = g.pub; fresh++; }
@@ -724,7 +760,8 @@ export function mergeBooks(prevBooks) {
     if (!byKey.has(k) || (r.ratings || 0) > (byKey.get(k).ratings || 0)) byKey.set(k, r);
   }
   const out = [...byKey.values()];
-  for (const r of out) r.author = authorName(r.author);
+  const fans = loadFans();
+  for (const r of out) { r.author = authorName(r.author); Object.assign(r, fanScores(r.genres.includes(MANGA) ? fans(r.id, 'manga') : {}, r)); }
   for (const r of out) if (FIRST[r.id]) { r.year = FIRST[r.id]; if (Number(String(r.day || '').slice(0, 4)) !== r.year) r.day = null; }
   tidy(out);
   const ids = new Set();

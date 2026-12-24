@@ -21,7 +21,7 @@ const QUERIES = {
   east: 'SELECT DISTINCT ?imdb WHERE { VALUES ?c { wd:Q148 wd:Q884 wd:Q865 wd:Q8646 } ?i wdt:P495 ?c ; wdt:P4086 [] ; wdt:P345 ?imdb }',
 };
 /* IMDb ids the list lacks, or has wrong: { japan: { id: title }, elsewhere: { id: title }, the same
-   but not Japanese, not: { id: title and why } }. */
+   but not Japanese, not: { id: title and why }, dubs: { an English dub IMDb lists apart: the series' id } }. */
 export const FIXED = JSON.parse(fs.readFileSync(path.join(ROOT, 'scripts', 'refresh', 'anime.json'), 'utf8'));
 
 /** Reads the list again. Cache 'anime': { kind: [IMDb id, ...], japan: [...], east: [...] }. */

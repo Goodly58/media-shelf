@@ -15,7 +15,7 @@
 const crypto = require('crypto');
 
 /** What only a title's details show. */
-const DETAIL = ['rtPath', 'mcSlug', 'wiki', 'blurb', 'ignUrl'];
+const DETAIL = ['rtPath', 'mcSlug', 'malId', 'alId', 'wiki', 'blurb', 'ignUrl'];
 /** What the daily refresh changes: a film's release dates, how many episodes a series has. */
 const DAILY = { movies: ['rel'], shows: ['seasons', 'eps'] };
 /** Kept in data/, but nothing on the site shows it. */

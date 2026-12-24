@@ -41,6 +41,8 @@ export const SOURCES = [
   ['steam-tags', 'Steam tags', 'steam', (e) => Boolean(e.tags && e.tags.length), 0.94],
   ['mc-games', 'Metacritic games', 'gamesmc', (e) => e.score != null, 0.33],
   ['goodreads', 'Goodreads', 'books', (e) => e.rating != null, 0.9],
+  // Its score waits until enough people have rated a title.
+  ['fans', 'AniList', 'fans', (e) => e.s != null, 0.9, (e) => !e.none],
   ['yt-check', 'YouTube trailer checks', 'trailers', (e) => e.ok === true, 0.75],
   ['tmdb-posters', 'TMDB posters', 'posters', (e) => Boolean(e.p), 0.7, (e) => !e.again],
   ['tmdb-releases', 'TMDB release dates', 'releases', (e) => Boolean(e.rel || e.day), 0.8],

@@ -25,7 +25,8 @@ import { refreshReviews, refreshTags, popularApps, appDetails, refreshAssets } f
 import { refreshBooks, refreshEditionCovers } from './books.mjs';
 import { resolveTvmaze } from './tvmaze.mjs';
 import { crawlGenreLists } from './goodreads-lists.mjs';
-import { mangaFound, mangaToRead } from './manga.mjs';
+import { mangaFound, mangaToRead, isManga } from './manga.mjs';
+import { crawlMal, refreshAniList, refreshMalPages, popularAnime } from './fans.mjs';
 import { mergeScreen, mergeGames, mergeBooks, grPage, setCoverFiles, episodeGrids, creditLists, readCredits, slugify, plainTitle, articleMatches } from './merge.mjs';
 import { refreshCastPhotos } from './castphotos.mjs';
 import { storeCovers, pruneCovers } from './covers.mjs';
@@ -70,6 +71,8 @@ const MIN_VOTES = 10000;
 // Anime's fans rate on their own sites (MyAnimeList, AniList): of the 1,000 most popular on AniList,
 // 41% have 10,000 votes on IMDb, 96% have 1,000.
 const ANIME_VOTES = 1000;
+// Those with about 1,000 votes are on 100,000 people's lists on MyAnimeList. One on as many is listed too, once 100 have rated it on IMDb.
+const LIKED = 100000, LIKED_VOTES = 100;
 const MIN_STEAM_REVIEWS = 10000;
 
 const before = {};
@@ -82,7 +85,7 @@ await step('imdb', async () => {
   // What is listed stays, unless it came in by the lower bar and has been ruled out since (anime.json).
   const keep = new Set([...before.movies, ...before.shows].filter((r) => !(FIXED.not[r.id] && r.votes < MIN_VOTES)).map((r) => r.id));
   const list = loadAnime();
-  const { titles } = await loadImdb({ minVotes: MIN_VOTES, animeVotes: ANIME_VOTES, anime: (t) => isAnime(t, list), keep });
+  const { titles } = await loadImdb({ minVotes: MIN_VOTES, animeVotes: ANIME_VOTES, likedVotes: LIKED_VOTES, liked: popularAnime(LIKED), anime: (t) => isAnime(t, list), keep });
   saveCache('imdb-selected', [...titles.values()].filter((t) => !EXCLUDED[t.id]));
 });
 const selected = () => loadCache('imdb-selected', []).filter((t) => !EXCLUDED[t.id]);
@@ -210,6 +213,8 @@ await Promise.all([
     const jobs = [
       ...ranked(before.movies, (r) => r.votes || 0).map(([r, rank]) => ({ id: r.id, type: 'movies', slug: slug(r, 'movie'), year: r.year, rank })),
       ...ranked(before.shows, (r) => r.votes || 0).map(([r, rank]) => ({ id: r.id, type: 'shows', slug: slug(r, 'tv'), year: r.year, rank })),
+      // A page that is a dub's own, for the series that took the dub in (foldDubs).
+      ...before.shows.flatMap((r) => (r.was || []).filter(() => r.mcSlug && notOwn(owners, r.id, r.mcSlug)).map((id) => ({ id, type: 'shows', slug: r.mcSlug, year: r.year, rank: 0 }))),
       ...ranked(before.games, (r) => r.steamN || 0).map(([r, rank]) => ({ id: r.id, type: 'games', slug: r.mcSlug || null, platform: r.steamId ? 'pc' : null, year: r.year, rank })),
     ].filter((j) => j.slug);
     await refreshMcUsers(jobs, { budgetMin: BUDGET });
@@ -235,6 +240,20 @@ await Promise.all([
       }
       asked = await checkOwners(jobs.sort((a, b) => a.rank - b.rank || b.votes - a.votes), owners, { ids, until });
     }
+  }),
+  step('fans', async () => {
+    // MyAnimeList's and AniList's scores of the anime and manga: MyAnimeList's lists first, which AniList's part looks names up in.
+    const list = loadAnime(), ids = new Map([...before.movies, ...before.shows].map((r) => [r.id, { alId: r.alId, malId: r.malId }]));
+    const titles = {
+      anime: selected().filter((t) => isAnime(t, list) && !FIXED.dubs[t.id]).map((t) => ({ id: t.id, kind: t.kind, title: t.title, alt: t.original, year: t.year, ...ids.get(t.id) })),
+      manga: before.books.filter(isManga),
+    };
+    // Either site's trouble is reported, once the other has been read.
+    const wrong = [], go = (fn) => fn().catch((e) => { wrong.push(e.message); });
+    for (const kind of ['anime', 'manga']) await go(() => crawlMal(kind, { least: 5000 }));
+    await go(() => refreshAniList(titles, { budgetMin: Math.min(30, BUDGET) }));
+    await go(() => refreshMalPages(titles, { budgetMin: Math.min(15, BUDGET) }));
+    if (wrong.length) throw new Error(wrong.join('; '));
   }),
   step('castphotos', async () => {
     // TMDB's photos of each title's billed cast, most-voted titles first, within the budget.

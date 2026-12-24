@@ -11,19 +11,21 @@
   var CAST = kind === 'movies' || kind === 'shows';
   // Shelves whose anime (books: manga) can be listed alone or left out: [name, the field and value that say so].
   var ANIME = { movies: ['Anime', 'tags', 'Anime'], shows: ['Anime', 'tags', 'Anime'], books: ['Manga', 'genres', 'Manga & Comics'] }[kind];
+  // Their fans' own sites, to sort by while nothing else is listed (syncSorts).
+  var FAN_SORTS = ANIME ? [['mal', 'MyAnimeList'], ['al', 'AniList']] : [];
   // Where a shelf's finished titles can be imported from (backlog.js reads each kind of export).
   var IMPORT = { movies: 'Letterboxd or IMDb', shows: 'IMDb', books: 'Goodreads' };
   var BUILD = (document.querySelector('meta[name="shelf-build"]') || {}).content || '';
 
-  /* Bayesian average: a 9.0 from 12k votes should not outrank an 8.8 from 1M. */
-  function weighted(v, n, m, c) { return v == null ? -1 : (n / (n + m)) * v + (m / (n + m)) * c; }
+  /* Bayesian average: a 9.0 from 12k votes should not outrank an 8.8 from 1M. Nor should few votes lift a 4.5 towards the average. */
+  function weighted(v, n, m, c) { return v == null ? -1 : Math.min(v, (n / (n + m)) * v + (m / (n + m)) * c); }
   function runtime(m) { if (!m) return ''; var h = Math.floor(m / 60), r = m % 60; return h ? h + 'h' + (r ? ' ' + r + 'm' : '') : r + 'm'; }
   function years(r) { return r.end && r.end !== r.year ? r.year + '–' + r.end : r.year ? r.year + (kind === 'shows' && !r.end && r.year >= THIS_YEAR - 3 ? '–' : '') : ''; }
 
   var CONFIG = {
     movies: {
       sorts: [['top', 'Top rated'], ['popular', 'Most popular'], ['mc', 'Metacritic critics'], ['mcu', 'Metacritic users'], ['rt', 'Rotten Tomatoes critics'], ['rta', 'Rotten Tomatoes audience'], ['new', 'Newest'], ['old', 'Oldest'], ['az', 'A–Z']],
-      badge: { mc: 'mc', mcu: 'mcu', rt: 'rt', rta: 'rta' }, defBadge: 'imdb', avg: 'imdb',
+      badge: { mc: 'mc', mcu: 'mcu', rt: 'rt', rta: 'rta', mal: 'mal', al: 'al' }, defBadge: 'imdb', avg: 'imdb',
       min: { key: 'imdb', label: 'IMDb rating', max: 10, step: 0.5, fmt: function (v) { return '★ ' + v.toFixed(1); } },
       votes: { label: 'IMDb votes', unit: 'votes', steps: [1e4, 25e3, 5e4, 1e5, 25e4, 5e5, 1e6] },
       fields: function (r) { return [r.title, r.alt, r.by].join(' '); },
@@ -33,7 +35,7 @@
     },
     shows: {
       sorts: [['top', 'Top rated'], ['popular', 'Most popular'], ['mc', 'Metacritic critics'], ['mcu', 'Metacritic users'], ['rt', 'Rotten Tomatoes critics'], ['rta', 'Rotten Tomatoes audience'], ['new', 'Newest'], ['old', 'Oldest'], ['az', 'A–Z']],
-      badge: { mc: 'mc', mcu: 'mcu', rt: 'rt', rta: 'rta' }, defBadge: 'imdb', avg: 'imdb',
+      badge: { mc: 'mc', mcu: 'mcu', rt: 'rt', rta: 'rta', mal: 'mal', al: 'al' }, defBadge: 'imdb', avg: 'imdb',
       min: { key: 'imdb', label: 'IMDb rating', max: 10, step: 0.5, fmt: function (v) { return '★ ' + v.toFixed(1); } },
       votes: { label: 'IMDb votes', unit: 'votes', steps: [1e4, 25e3, 5e4, 1e5, 25e4, 5e5] },
       fields: function (r) { return [r.title, r.alt, r.by].join(' '); },
@@ -53,7 +55,7 @@
     },
     books: {
       sorts: [['top', 'Top rated'], ['popular', 'Most rated'], ['new', 'Newest'], ['old', 'Oldest'], ['az', 'A–Z'], ['author', 'Author']],
-      badge: {}, defBadge: 'rating', avg: 'rating',
+      badge: { mal: 'mal', al: 'al' }, defBadge: 'rating', avg: 'rating',
       min: { key: 'rating', label: 'Goodreads rating', max: 5, step: 0.25, fmt: function (v) { return '★ ' + v.toFixed(2); } },
       votes: { label: 'Goodreads ratings', unit: 'ratings', steps: [1e4, 25e3, 5e4, 1e5, 25e4, 5e5, 1e6] },
       fields: function (r) { return [r.title, r.author].join(' '); },
@@ -85,7 +87,9 @@
     var p = new URLSearchParams(location.search);
     var s = defaults();
     s.q = p.get('q') || '';
-    if (CONFIG.sorts.some(function (x) { return x[0] === p.get('sort'); })) s.sort = p.get('sort');
+    var an = ANIME && p.get(ANIME[0].toLowerCase());
+    s.anime = an === 'only' || an === 'none' ? an : '';
+    if (CONFIG.sorts.concat(s.anime === 'only' ? FAN_SORTS : []).some(function (x) { return x[0] === p.get('sort'); })) s.sort = p.get('sort');
     // (A comma with a space after it is part of a name: Art, Music & Film.)
     s.genres = (p.get('genre') || '').split(/,(?! )/).filter(Boolean);
     s.tags = (p.get('theme') || '').split(',').filter(Boolean);
@@ -102,8 +106,6 @@
     s.done = p.get('seen') === 'no' || p.get('seen') === 'yes' ? p.get('seen') : '';
     s.who = CAST ? (p.get('who') || '').trim() : '';
     s.rel = kind === 'movies' && /^(cinema|new)$/.test(p.get('rel') || '') ? p.get('rel') : '';
-    var an = ANIME && p.get(ANIME[0].toLowerCase());
-    s.anime = an === 'only' || an === 'none' ? an : '';
     s.view = p.get('view') === 'trailers' && TRAILERS ? 'trailers' : '';
     if (CONFIG.sorts.some(function (x) { return x[0] === p.get('rsort'); })) s.rsort = p.get('rsort');
     return s;
@@ -134,6 +136,15 @@
     history.replaceState(null, '', location.pathname + (qs ? '?' + qs : '') + location.hash);
   }
 
+  /* The orders by MyAnimeList and AniList come and go with Anime (or Manga): Only. */
+  function syncSorts() {
+    var only = state.anime === 'only', has = sortEl.querySelector('[value="mal"]'), after = sortEl.querySelector('[value="popular"]');
+    if (!only && FAN_SORTS.some(function (x) { return x[0] === state.sort; })) state.sort = 'top';
+    if (only && !has) after.insertAdjacentHTML('afterend', FAN_SORTS.map(function (x) { return '<option value="' + x[0] + '">' + x[1] + '</option>'; }).join(''));
+    else if (!only && has) FAN_SORTS.forEach(function (x) { sortEl.querySelector('[value="' + x[0] + '"]').remove(); });
+    sortEl.value = state.sort;
+  }
+
   /* --------------------------------------------------------------- loading */
   function skeleton() {
     var s = '';
@@ -145,7 +156,7 @@
     if (!pre.length) skeleton();
     qEl.value = state.q;
     qEl.parentNode.classList.toggle('has-value', Boolean(state.q));
-    sortEl.value = state.sort;
+    syncSorts();
     // With the first screen already drawn, its posters get the connection first and the full
     // list follows once they are in, after 2.5 s at most, or as soon as someone reaches for a control.
     // Prepared ahead of a click (speculation rules), the page waits for the click before the full list.
@@ -345,6 +356,8 @@
     mcu: function (a, b) { return userKey(b) - userKey(a) || (b.mcuN || 0) - (a.mcuN || 0); },
     rt: function (a, b) { return (b.rt == null ? -1 : b.rt) - (a.rt == null ? -1 : a.rt) || (b.rtN || 0) - (a.rtN || 0); },
     rta: function (a, b) { return (b.rta == null ? -1 : b.rta) - (a.rta == null ? -1 : a.rta) || (b.rtaN || 0) - (a.rtaN || 0); },
+    mal: function (a, b) { return (b.mal || 0) - (a.mal || 0) || (b.malN || 0) - (a.malN || 0) || b._top - a._top; },
+    al: function (a, b) { return (b.al || 0) - (a.al || 0) || (b.alN || 0) - (a.alN || 0) || b._top - a._top; },
     steam: function (a, b) { return (b.steam == null ? -1 : b.steam + Math.min(b.steamN || 0, 5e4) / 1e6) - (a.steam == null ? -1 : a.steam + Math.min(a.steamN || 0, 5e4) / 1e6); },
     // By year, then within it by the day it came out where that is known (a recent film's release
     // dates), then by rating. The year leads so the years on the cards still read in order.
@@ -368,6 +381,7 @@
   function userKey(r) { return r.mcu == null ? -1 : (r.mcuN || 0) < 10 ? r.mcu / 100 - 0.99 : r.mcu; }
 
   function apply(keepScroll) {
+    syncSorts();
     // Before the data is in, a choice is only remembered (in the address); the list follows.
     if (!loaded) {
       writeURL();
@@ -785,6 +799,10 @@
     } else {
       if (r.rating != null) h.push(scoreBlock(r.rating.toFixed(2), 'plain', 'Goodreads', S.compact(r.ratings) + ' ratings', r.gr ? 'https://www.goodreads.com/book/show/' + r.gr : r.isbn ? 'https://www.goodreads.com/book/isbn/' + r.isbn : null));
     }
+    // Anime's and manga's own readers. Each page is one season's, so a series goes by its first.
+    var fan = kind === 'books' ? 'manga/' : 'anime/';
+    if (r.mal != null) h.push(scoreBlock(r.mal.toFixed(2), 'plain', 'MyAnimeList', S.compact(r.malN) + ' members', r.malId ? 'https://myanimelist.net/' + fan + r.malId : null));
+    if (r.al != null) h.push(scoreBlock(r.al + '%', S.alTone(r.al), 'AniList', S.compact(r.alN) + ' users', r.alId ? 'https://anilist.co/' + fan + r.alId : null));
     return h.join('');
   }
   /* Each award with its year(s) and categories: "Oscars 2017 · Best Picture, Best Supporting Actor". */

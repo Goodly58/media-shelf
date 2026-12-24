@@ -25,7 +25,7 @@ IMDb · Metacritic · Rotten Tomatoes · Steam · Goodreads
     <td width="50%" valign="top">
       <img src=".github/readme/films.webp" width="100%" alt="The Films shelf, sorted by top rated">
       <br><b>Ranked shelves</b>
-      <br>Every film and series with 10,000+ IMDb votes, books with 10,000+ Goodreads ratings, anime and manga with 1,000+, and PC games by Metacritic and Steam.
+      <br>Every film and series with 10,000+ IMDb votes, books with 10,000+ Goodreads ratings, anime and manga with 1,000+ (100+ for anime popular on MyAnimeList), and PC games by Metacritic and Steam.
     </td>
     <td width="50%" valign="top">
       <img src=".github/readme/details.webp" width="100%" alt="The Dark Knight's details: IMDb, Metacritic and Rotten Tomatoes scores, and its awards">
@@ -79,6 +79,7 @@ Every number is read from its source by `scripts/refresh/`. Nothing is typed in,
 | **Rotten Tomatoes** | The Tomatometer and the Popcornmeter |
 | **Steam** | Review scores and counts, tags, release dates, game trailers |
 | **Goodreads** | Book ratings, shelves, first publication dates, new books from its genre lists |
+| **MyAnimeList · AniList** | Scores of anime and manga, and how many have them on their lists |
 | **Wikidata · Wikipedia** | Links between sites, awards, subgenres and themes, posters and summaries |
 | **TMDB · KinoCheck · YouTube** | Trailers, cast photos, release dates, posters Wikipedia lacks |
 | **TVmaze · Open Library** | Series posters, book covers |
@@ -104,6 +105,8 @@ Every Monday a GitHub Action re-reads the sources, commits the new data and rede
 | Rotten Tomatoes | Each title's own page, at the address Wikidata records (or RT's own address where Wikidata has none), kept only if its cast, crew or release date are the title's |
 | Steam | The store's review summary from its browse API, 50 games a request, and each game's release date and videos (HLS streams, played by the trailer feed) |
 | Goodreads | Genre lists for new books, then each book's own page (rating, shelves, first publication date) by its Goodreads id or ISBN |
+| MyAnimeList | Its lists of anime and manga by popularity, 50 a page, and the page of a lesser-known entry; linked by Wikidata's ids, or by name with the year or the author. A series goes by its first season |
+| AniList | The API its own pages read, asked only for the titles listed here |
 | Wikipedia | Each article's categories, for the subgenres, themes and countries of films and series |
 | Wikidata | Links between sites, and award winners: Oscars, Palme d'Or, Golden Lion, Golden Bear, BAFTA, Golden Globes, Emmys, Pulitzer, Booker, International Booker, National Book Award, Hugo, Nebula, Women's Prize, Newbery, The Game Awards, BAFTA Games, D.I.C.E., GDC and Golden Joystick |
 | TMDB | Trailers (with `TMDB_API_KEY` set as a repository secret), cast photos matched by name to IMDb's cast, posters where Wikipedia has none, recent films' release dates in cinemas, on digital, on streaming services and on disc (the US's, or the film's own country's), checked daily, and every film's release day and series' premiere |

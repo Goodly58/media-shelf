@@ -83,7 +83,7 @@ for (const k of KINDS) {
 for (const k of BACKUPS) LISTS[`${k}-trailers`] = fs.readFileSync(path.join(DATA_DIR, `${k}-trailers.json`), 'utf8');
 
 /* ---------------------------------------------------------------- scores */
-function weighted(v, n, m, c) { return v == null ? -1 : (n / (n + m)) * v + (m / (n + m)) * c; }
+function weighted(v, n, m, c) { return v == null ? -1 : Math.min(v, (n / (n + m)) * v + (m / (n + m)) * c); }
 const mean = (list, key) => { const v = list.map((x) => x[key]).filter((x) => x != null); return v.reduce((a, b) => a + b, 0) / (v.length || 1); };
 const C = { movies: mean(DATA.movies, 'imdb'), shows: mean(DATA.shows, 'imdb'), books: mean(DATA.books, 'rating') };
 const TOP = {
@@ -382,11 +382,12 @@ page({
 /* ------------------------------------------------------------------- FAQ */
 // [question, answer]. The page shows them as a list to open; search engines get the same as FAQPage data.
 const FAQ = [
-  ['Where do the scores come from?', 'From each source directly: IMDb, Metacritic (critics and users), Rotten Tomatoes (critics and audience), Steam and Goodreads. Every score links to its page there, and none is typed in by hand. Awards come from Wikidata.'],
+  ['Where do the scores come from?', 'From each source directly: IMDb, Metacritic (critics and users), Rotten Tomatoes (critics and audience), Steam and Goodreads, and for anime and manga MyAnimeList and AniList. Every score links to its page there, and none is typed in by hand. Awards come from Wikidata.'],
   ['Why is a score missing?', 'That site has not scored the title, or too few people have rated it yet. Rotten Tomatoes, for one, waits for five critics before it gives a Tomatometer, and the title\'s details say so.'],
   ['How does Top rated order things?', 'By rating, weighed by how many people gave it, so a 9.0 from a few thousand votes does not outrank an 8.8 from a million. To see one source\'s own score, sort by it.'],
-  ['Which titles are listed?', 'Films and series with 10,000 or more IMDb votes and books with 10,000 or more Goodreads ratings (1,000 for anime and manga, as most of their fans rate elsewhere), and PC games scored by Metacritic or with 10,000 or more Steam reviews.'],
-  ['Can I see only anime, or none of it?', 'Yes: open Filters on Films or Series and set Anime to Only or None. Books has the same for manga.'],
+  ['Which titles are listed?', 'Films and series with 10,000 or more IMDb votes, books with 10,000 or more Goodreads ratings, and PC games scored by Metacritic or with 10,000 or more Steam reviews. Anime and manga need only 1,000, as most of their fans rate elsewhere, and an anime that 100,000 people have on their MyAnimeList list needs only 100.'],
+  ['Can I see only anime, or none of it?', 'Yes: open Filters on Films or Series and set Anime to Only or None. Books has the same for manga. With Only, you can also sort by MyAnimeList or AniList.'],
+  ['Why does a series\' MyAnimeList or AniList score link to its first season?', 'Those sites score each season by itself, so a series shows the score of the season it began with.'],
   ['How often is it updated?', 'Scores and new titles every week, trailers and release dates every day.'],
   ['When will a film in cinemas be on streaming, digital or DVD?', 'A recent film\'s details show when it reached cinemas and when it comes to digital (to rent or buy), to a streaming service and to Blu-ray and DVD, as soon as the dates are announced. Filters, then Release, lists the films in cinemas now. The dates are the US ones (or the film\'s own country\'s, for one released at home only there), from TMDB.'],
   ['Why does a trailer sometimes skip?', 'Videos get taken down, or blocked in some countries. The feed then plays the title\'s backup trailer, or moves on to the next title.'],

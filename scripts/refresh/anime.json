@@ -1,4 +1,11 @@
 {
+  "dubs": {
+    "tt0214341": "tt0121220",
+    "tt0280249": "tt0088509",
+    "tt0114327": "tt0103369",
+    "tt0245612": "tt12853970",
+    "tt0249327": "tt0247902"
+  },
   "japan": {
     "tt0280249": "Dragon Ball (1995)",
     "tt16492678": "Demon Slayer: Kimetsu no Yaiba - Tsuzumi Mansion Arc (2021)",
@@ -91,7 +98,16 @@
     "tt25041020": "Violet Evergarden: Recollections (2021)",
     "tt21141630": "Fate/Stay Night: Heaven's Feel (2017)",
     "tt4523640": "Yo-kai Watch (2014)",
-    "tt6061174": "When They Cry: Rei (2009)"
+    "tt6061174": "When They Cry: Rei (2009)",
+    "tt1386581": "The Melancholy of Haruhi-Chan Suzumiya (2009)",
+    "tt3203996": "Love, Chunibyo & Other Delusions the Movie: Rikka Takanashi Revision (2013)",
+    "tt5321184": "Prince of Stride: Alternative (2016)",
+    "tt5439612": "Noblesse: Awakening (2016)",
+    "tt6327570": "The Moment You Fall in Love (2016)",
+    "tt15498356": "Danganronpa 2.5: Nagito Komaeda and the World Vanquisher (2017)",
+    "tt10736506": "The Testament of Sister New Devil: Departures (2018)",
+    "tt9826402": "YU-NO: A Girl Who Chants Love at the Bound of This World (2019)",
+    "tt15379212": "Ganbare Douki-chan (2021)"
   },
   "elsewhere": {
     "tt10384610": "Scissor Seven (2018)",
@@ -99,7 +115,10 @@
     "tt12953630": "Fog Hill of Five Elements (2020)",
     "tt40370555": "Release That Witch (2026)",
     "tt7254486": "The King of Fighters: Destiny (2017)",
-    "tt32869308": "Tomb Raider King (2026)"
+    "tt32869308": "Tomb Raider King (2026)",
+    "tt5443468": "Cupid's Chocolates (2015)",
+    "tt11317074": "Full-Time Magister (2016)",
+    "tt16409202": "Spare Me, Great Lord! (2021)"
   },
   "not": {
     "tt0304999": "Barbapapa (1973): a European children's cartoon, drawn in Japan",
@@ -112,6 +131,7 @@
     "tt0108461": "Urotsukidoji: Legend of the Overfiend (1989): adults only",
     "tt0108462": "Urotsukidoji II: Legend of the Demon Womb (1991): adults only",
     "tt0246734": "Kite (1998): adults only",
-    "tt0427531": "Mezzo Forte (2000): adults only"
+    "tt0427531": "Mezzo Forte (2000): adults only",
+    "tt1125577": "A Child's Time (2007): makes a joke of a child's sexuality"
   }
 }
