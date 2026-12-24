@@ -25,7 +25,8 @@ import { refreshReviews, refreshTags, popularApps, appDetails, refreshAssets } f
 import { refreshBooks, refreshEditionCovers } from './books.mjs';
 import { resolveTvmaze } from './tvmaze.mjs';
 import { crawlGenreLists } from './goodreads-lists.mjs';
-import { mergeScreen, mergeGames, mergeBooks, setCoverFiles, episodeGrids, creditLists, readCredits, slugify, plainTitle, articleMatches } from './merge.mjs';
+import { mangaFound, mangaToRead } from './manga.mjs';
+import { mergeScreen, mergeGames, mergeBooks, grPage, setCoverFiles, episodeGrids, creditLists, readCredits, slugify, plainTitle, articleMatches } from './merge.mjs';
 import { refreshCastPhotos } from './castphotos.mjs';
 import { storeCovers, pruneCovers } from './covers.mjs';
 import { refreshGameTrailers, attachGameTrailers } from './gametrailers.mjs';
@@ -145,7 +146,7 @@ await Promise.all([
 // TMDB's poster for each film and series that Wikipedia (and, for series, TVmaze) has no picture for.
 await step('posters', async () => {
   const images = loadCache('images'), tvmaze = loadCache('tvmaze');
-  const had = new Map([...before.movies, ...before.shows].map((r) => [r.id, r.img || '']));
+  const had = new Map([...before.movies, ...before.shows].map((r) => [r.id, r.lent ? '' : r.img || '']));
   const own = (t) => images[t.id]?.img || (t.kind === 'shows' && tvmaze[t.id]?.img) || (had.get(t.id) && !had.get(t.id).startsWith(TMDB_IMG));
   const lacking = selected().filter((t) => !own(t)).map((t) => ({ id: t.id, kind: t.kind, votes: t.votes }));
   await refreshPosters(lacking, { budgetMin: Math.min(20, BUDGET) });
@@ -283,10 +284,13 @@ await Promise.all([
   }),
   step('books', async () => {
     // New books from Goodreads' genre lists (re-crawled about monthly), then rolling re-verification.
-    await crawlGenreLists({ listsPerGenre: 2, pages: 3 });
+    const lists = await crawlGenreLists({ listsPerGenre: 2, pages: 3 });
+    // The manga among them are listed by what their own pages say, so those are read first.
+    const manga = mangaToRead(before.books, mangaFound(lists.books, grPage(loadCache('goodreads')))).map((b) => ({ ...b, pageOnly: true }));
+    log(`manga: ${manga.length} series to list or move to a better edition`);
     // Those never looked up (new from the lists: no year yet) first, then the most rated.
     const order = before.books.slice().sort((a, b) => (a.year != null) - (b.year != null) || (b.ratings || 0) - (a.ratings || 0));
-    await refreshBooks(order, { budgetMin: BUDGET, olOnlyMissing: true });
+    await refreshBooks([...manga, ...order], { budgetMin: BUDGET, olOnlyMissing: true });
     await refreshEditionCovers(readData('books'), { budgetMin: 15 });
   }),
 ]);

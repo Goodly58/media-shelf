@@ -163,6 +163,8 @@
       var sum = 0, n = 0;
       items.forEach(function (r, i) {
         byId[r.id] = r;
+        // Entries it took in (a manga's later volumes): what was saved of them is saved of it, and links to them open it.
+        (r.was || []).forEach(function (old) { byId[old] = r; [S.Favs, S.Hidden, S.Done].forEach(function (st) { st.move(kind, old, r.id); }); });
         r._i = i;
         r._f = S.fold(CONFIG.fields(r));
         r._aw = S.awardKeys(r);

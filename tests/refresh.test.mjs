@@ -1,7 +1,9 @@
 /* Unit tests for the refresh pipeline's matching and cleaning rules. No
    network: these are the pure functions that decide what gets written. */
 import fs from 'node:fs';
-import { slugify, broadGenres, articleMatches, classifyGame, bookGenre, shapeGrid, setCoverFiles, isVideoExtra, mergeCredits, firstOfRel, plainTitle, sameGame, oneEntryEach, onePerPage, rtPage, tidy, volume, laterVolumes } from '../scripts/refresh/merge.mjs';
+import { slugify, broadGenres, articleMatches, classifyGame, bookGenre, shapeGrid, setCoverFiles, isVideoExtra, mergeCredits, firstOfRel, plainTitle, sameGame, oneEntryEach, onePerPage, rtPage, tidy, volume, laterVolumes, bookYear, lendPosters } from '../scripts/refresh/merge.mjs';
+import { MANGA, mangaTitle, seriesKey, shelfTitle, mangaFound, mangaToRead, listManga } from '../scripts/refresh/manga.mjs';
+import { parseList } from '../scripts/refresh/goodreads-lists.mjs';
 import { episodeTitle, castNames, character, animeFilm } from '../scripts/refresh/imdb.mjs';
 import { loadAnime, isAnime, fromJapan, FIXED } from '../scripts/refresh/anime.mjs';
 import { tmdbFaces, facesFor } from '../scripts/refresh/castphotos.mjs';
@@ -453,6 +455,11 @@ const few = [{ tags: ['Anime', 'Rare'] }];
 tidy(few);
 ok('and however few titles have it', few[0].tags.join() === 'Anime', few[0].tags);
 
+const later = [{ title: 'Tokyo Ghoul', img: 'a', votes: 9, tags: ['Anime'] }, { title: 'Tokyo Ghoul: Root A', votes: 5, tags: ['Anime'] }, { title: 'Black Butler', img: 'b', votes: 8, tags: ['Anime'] }, { title: 'Black Butler II', votes: 3, tags: ['Anime'] },
+  { title: 'Bakemonogatari', img: 'c', votes: 7, tags: ['Anime'] }, { title: 'Nisemonogatari', votes: 2, tags: ['Anime'] }, { title: 'Shelter', votes: 1, tags: ['Anime'] }, { title: 'Black Butler Live', votes: 1, tags: [] }];
+lendPosters(later);
+ok("a later season with no poster shows its series', marked as lent", later.map((r) => (r.img || '-') + (r.lent || '')).join() === 'a,a1,b,b1,c,c1,-,-', later);
+
 console.log('book volumes');
 ok('the volume a title names', volume('Naruto, Vol. 11: Impassioned Efforts') === 11 && volume('Bleach, Volume 02') === 2 && volume('Chainsaw Man, Vol. 1 (Chainsaw Man, #1)') === 1 && volume('Solanin (Solanin, #1-2)') === 1);
 const shelf = [{ title: 'Naruto, Vol. 11: Impassioned Efforts', author: 'Masashi Kishimoto' }, { title: 'Bleach, Volume 15', author: 'Tite Kubo' }, { title: 'Bleach, Vol. 1', author: 'Tite Kubo' }, { title: 'Saga, Volume 2', author: 'Brian K. Vaughan' }, { title: 'Saga', author: 'Someone Else' }];
@@ -460,6 +467,59 @@ const instead = (title, author) => laterVolumes({ title, author }, shelf).map((r
 ok('a first volume takes the place of the later one a series was listed by', instead('Naruto, Vol. 1: Uzumaki Naruto', 'Masashi Kishimoto') === 'Naruto, Vol. 11: Impassioned Efforts' && instead('Saga Vol. 1', 'Brian K. Vaughan') === 'Saga, Volume 2');
 ok('but not of an earlier entry, nor does a later volume take any place', instead('Bleach, Vol. 1: Strawberry', 'Tite Kubo') === '' && instead('Naruto, Vol. 2', 'Masashi Kishimoto') === '' && instead('One Piece, Vol. 1', 'Eiichiro Oda') === '');
 ok('a book that names none', volume('The Way of Kings') === 0 && volume('Volga Blues') === 0 && volume('1984') === 0);
+
+console.log('manga');
+const says = (t) => { const m = mangaTitle(t); return `${m.name}|${m.vol}|${m.english ? 'en' : ''}`; };
+ok('a title in another script, by how it is read', says('ハイキュー!! 1 [Haikyū!! 1]') === 'Haikyu!!|1|' && says('여신강림 2 (True Beauty, Vol. 2)') === 'True Beauty|2|' && says('Tokyo Ghoul, Tome 1') === 'Tokyo Ghoul|1|', says('ハイキュー!! 1 [Haikyū!! 1]'));
+ok('volumes, however they are written', says('Black Butler IV') === 'Black Butler|4|en' && says('Gantz/1') === 'Gantz|1|en' && says('Orange 1') === 'Orange|1|en' && says('Lore Olympus: Volume Seven') === 'Lore Olympus|7|en' && says('Death Note, Vol. 1: Boredom (Death Note, #1)') === 'Death Note|1|en');
+ok('a number that is part of the name', says('Mob Psycho 100') === 'Mob Psycho 100|0|en' && says('Ranma 1/2') === 'Ranma 1/2|0|en' && says('Kaiju No. 8') === 'Kaiju No. 8|0|en' && says('20th Century Boys, Band 1') === '20th Century Boys|1|' && says('Avatar: The Promise, Part 1').endsWith('Part 1|0|en'));
+ok('special editions are the series', ['Berserk Deluxe Edition, Vol. 1', 'Fullmetal Alchemist: Fullmetal Edition, Vol. 1', 'Goodnight Punpun Omnibus, Vol. 1', 'Orange: The Complete Collection, Volume 1'].map(seriesKey).join() === 'berserk,fullmetalalchemist,goodnightpunpun,orange' && seriesKey('Tokyo Ghoul:re, Vol. 1') !== seriesKey('Tokyo Ghoul, Vol. 1'));
+ok('listed in English, or as it names itself', shelfTitle('鬼滅の刃 1 [Kimetsu no Yaiba 1] (Paperback)') === 'Demon Slayer: Kimetsu no Yaiba, Vol. 1' && shelfTitle('One Piece, Volume 1: Romance Dawn') === 'One Piece, Volume 1: Romance Dawn' && shelfTitle('Ranma ½, Vol. 1 (Ranma ½') === 'Ranma ½, Vol. 1' && shelfTitle('NARUTO -ナルト- 53') === 'NARUTO -ナルト- 53');
+const M = ['Manga & Comics'], mangaShelf = () => [
+  { id: 'bleach-15', title: 'Bleach, Volume 15', author: 'Tite Kubo', gr: '1', ratings: 25820, genres: M }, { id: 'bleach-1', title: 'Bleach, Vol. 1', author: 'Tite Kubo', gr: '2', ratings: 204792, genres: M, was: ['bleach-9'] },
+  { id: 'hxh', title: 'Hunter x Hunter', author: 'Yoshihiro Togashi', gr: '3', ratings: 12, genres: M, year: 1998, blurb: 'A boy looks for his father.' }, { id: 'kny', title: '鬼滅の刃 1 [Kimetsu no Yaiba 1]', author: 'Koyoharu Gotouge', gr: '4', ratings: 154300, genres: M },
+  { id: 'tomie', title: 'Tomie', author: 'Junji Ito', gr: '5', ratings: 46006, genres: M }, { id: 'dune', title: 'Dune', author: 'Frank Herbert', gr: '6', ratings: 1e6, genres: ['Science Fiction'] }];
+const onLists = Object.fromEntries([['4', '鬼滅の刃 1 [Kimetsu no Yaiba 1]', 'Koyoharu Gotouge', 154377], ['11', 'Demon Slayer: Kimetsu no Yaiba, Vol. 1', 'Koyoharu Gotouge', 154380], ['12', 'Hunter x Hunter, Vol. 01', 'Yoshihiro Togashi', 71094],
+  ['13', 'Uzumaki, Vol. 1', 'Junji Ito', 46087], ['14', 'Jujutsu Kaisen, Vol. 0: Blinding Darkness', 'Gege Akutami', 107437], ['15', '呪術廻戦 1 [Jujutsu Kaisen 1]', 'Gege Akutami', 180000], ['16', 'Batman: Year One', 'Frank Miller', 287385],
+  ['17', 'Gravitation, Vol. 5', 'Maki Murakami', 1607], ['18', 'Rare One, Vol. 1', 'Nobody', 400], ['19', 'Grown Up, Vol. 1', 'Someone', 9000]].map(([gr, title, author, count]) => [gr, { gr, title, author, count, rating: 4.4, genre: M[0] }]));
+const shelvesOf = { 16: ['Comics', 'Graphic Novels'], 19: ['Manga', 'Smut'] };
+const pageOf = (b) => ({ id: b.gr, rating: 4.5, count: onLists[b.gr]?.count || 5000, author: b.author || 'Its Author', genres: shelvesOf[b.gr] || ['Manga', 'Fantasy'] });
+const rowOf = (b, p) => ({ id: 'new-' + b.gr, title: b.title, author: b.author, gr: b.gr, ratings: p.count, year: 2005, genres: p.genres[0] === 'Manga' ? M : ['Graphic Novels'] });
+const onHand = (b) => !b.also, foundManga = mangaFound(onLists).filter(onHand), readManga = mangaFound(onLists, (b) => (onLists[b.gr] ? pageOf(b) : null)).filter(onHand);
+const toRead = mangaToRead(mangaShelf(), foundManga).map((b) => b.gr).join();
+ok('read are first volumes rated 1,000 times, the most rated first, each series once', toRead === '16,15,11,12,13,19', toRead);
+let ms = mangaShelf();
+ok('nothing is listed before its page has been read', listManga(ms, foundManga, rowOf).length === 0 && ms.map((r) => r.id).join() === 'bleach-1,hxh,kny,tomie,dune', ms.map((r) => r.id));
+ms = mangaShelf();
+const fresh = listManga(ms, readManga, rowOf).map((r) => r.title).join(' | ');
+ok('new series come in, but no comic, later volume or adults-only one', fresh === 'Uzumaki, Vol. 1 | Jujutsu Kaisen, Vol. 1', fresh);
+const byId = Object.fromEntries(ms.map((r) => [r.id, r]));
+ok('volumes go into the first, which remembers them', !byId['bleach-15'] && byId['bleach-1'].was.join() === 'bleach-9,bleach-15');
+ok('a better edition takes over an entry, not its id, first year or blurb', byId.hxh.gr === '12' && byId.hxh.ratings === 71094 && byId.hxh.year === 1998 && /father/.test(byId.hxh.blurb));
+ok('the same work by author and number of ratings: the English edition', byId.kny.gr === '11' && byId.kny.title === 'Demon Slayer: Kimetsu no Yaiba, Vol. 1');
+ok('but not two works with much the same number', byId.tomie.gr === '5');
+const before2 = JSON.stringify(ms);
+ok('and once more changes nothing', listManga(ms, readManga, rowOf).length === 0 && JSON.stringify(ms) === before2);
+ok('the Goodreads ids it gave up are kept, for imports and so that an edition once taken in stays so', byId['bleach-1'].wasGr.join() === '1' && byId.hxh.wasGr.join() === '3' && byId.kny.wasGr.join() === '4');
+const drift = Object.fromEntries(Object.entries(onLists).map(([gr, b]) => [gr, gr === '4' ? { ...b, title: '鬼滅の刃 1 [Another Reading 1]', count: 160000 } : b]));
+ok('even once their numbers of ratings part', listManga(ms, mangaFound(drift, (b) => (drift[b.gr] ? pageOf(b) : null)).filter(onHand), rowOf).length === 0 && ms.find((r) => r.id === 'kny').gr === '11');
+const back = [{ id: 'bleach-1', title: 'Bleach, Vol. 1', author: 'Tite Kubo', gr: '2', ratings: 204792, genres: M, was: ['new-13'] }];
+ok('an id another entry took in is never listed again', !listManga(back, readManga, rowOf).some((r) => r.id === 'new-13'));
+const hides = Object.fromEntries([['31', 'My Next Life, Volume 1 (Light Novel)', 'A Writer', 2725], ['32', 'My Next Life, Vol. 1', 'An Artist', 1638], ['33', 'Freaking Romance', 'NOT A BOOK', 4908], ['34', 'Freaking Romance, Vol. 1', 'Snailords', 3264],
+  ['35', 'Spice & Wolf, Vol. 1 (Spice & Wolf, #1)', 'Isuna Hasekura', 6476], ['36', 'Spice & Wolf, Vol. 1 (Spice & Wolf: Manga, #1)', 'Keito Koume', 2940]].map(([gr, title, author, count]) => [gr, { gr, title, author, count, rating: 4, genre: M[0] }]));
+ok('a novel or a web comic does not stand in the way of the manga', mangaToRead([], mangaFound(hides).filter(onHand)).map((b) => b.gr).join() === '34,36,32', mangaToRead([], mangaFound(hides).filter(onHand)).map((b) => b.gr));
+const novelPage = (b) => (b.gr === '41' ? { rating: 4, count: 9000, genres: ['Light Novel', 'Fantasy', 'Manga'] } : null);
+ok('nor does one whose page turns out to be a novel', mangaToRead([], mangaFound({ 41: { gr: '41', title: 'Both, Vol. 1', author: 'A', count: 9000, genre: M[0] }, 42: { gr: '42', title: 'Both, Vol. 1', author: 'B', count: 2000, genre: M[0] } }, novelPage).filter(onHand)).map((b) => b.gr).join() === '42');
+const bastard = mangaFound({ 51: { gr: '51', title: 'Bastard!!, Vol. 1', author: 'Kazushi Hagiwara', count: 237, genre: M[0] } });
+ok('a series added by hand is read, whatever else has its name', mangaToRead([], bastard).some((b) => MANGA.also[b.gr] === 'Bastard, Vol. 1') && mangaToRead([], bastard).length === Object.keys(MANGA.also).length);
+const firstOut = JSON.parse(fs.readFileSync(new URL('../scripts/refresh/first-published.json', import.meta.url), 'utf8'));
+ok('years by hand: an id and a year each', Object.entries(firstOut).every(([id, y]) => /^[a-z0-9-]+$/.test(id) && Number.isInteger(y) && y > 1000 && y < 2100));
+ok('manga.json: Goodreads ids, each a first volume or a whole book, none listed in Japanese', Object.entries(MANGA.also).every(([id, t]) => /^\d+$/.test(id) && mangaTitle(t).vol <= 1 && shelfTitle(t) === t) && new Set(Object.values(MANGA.also).map(seriesKey)).size === Object.keys(MANGA.also).length, Object.values(MANGA.also).filter((t) => shelfTitle(t) !== t));
+ok('a name it gives is one it keeps', Object.values(MANGA.names).every((n) => mangaTitle(n).name === n), Object.values(MANGA.names).filter((n) => mangaTitle(n).name !== n));
+const listPage = `<tr itemscope itemtype="http://schema.org/Book"><a href="/book/show/77.X"></a><span itemprop='name' role='heading' aria-level='4'>Akira, Vol. 1</span><a class="authorName" href="#"><span itemprop="name">Katsuhiro Otomo</span></a> 4.40 avg rating &mdash; 41,762 ratings</tr>`;
+const shelfPage = `<div class="elementList" style="x"><a class="bookTitle" href="/book/show/88-nana">Nana, Vol. 1 (Paperback)</a><a class="authorName" itemprop="url" href="#"><span itemprop="name">Ai Yazawa</span></a> (shelved 5 times as <em>manga</em>)<br/> avg rating 4.27 —\n 84,142 ratings</div>`;
+ok("a list's books and a shelf's", JSON.stringify(parseList(listPage + shelfPage).map((b) => [b.gr, b.title, b.author, b.rating, b.count]).sort()) === JSON.stringify([['77', 'Akira, Vol. 1', 'Katsuhiro Otomo', 4.4, 41762], ['88', 'Nana, Vol. 1 (Paperback)', 'Ai Yazawa', 4.27, 84142]]), parseList(listPage + shelfPage));
+ok('a book is as old as its first edition', bookYear('1952-10-15', 1979) === 1952 && bookYear(null, 1979) === 1979 && bookYear('2010-01-01', null) === 2010 && bookYear(null, null) === null && bookYear('2020-05-01', 1813) === 1813);
 
 console.log('kept covers');
 // Real files in covers/: a book's new cover that is not kept yet must not cost it the old one.

@@ -116,6 +116,8 @@ for (const kind of Object.keys(MIN)) {
     const loose = rows.filter((r) => (r.mc != null && !r.mcSlug) || ((r.rt != null || r.rta != null) && !r.rtPath));
     if (loose.length) fail.push(`${kind}: a score without the page it is from: ${loose.map((r) => `${r.id} ${r.title}`).join(', ')}`);
   }
+  const both = rows.flatMap((r) => r.was || []).filter((id) => ids.has(id));
+  if (both.length) fail.push(`${kind}: ${both.join(', ')} listed, and taken in by another entry`);
   ok.push(`data/${kind}.json: ${rows.length} rows, ids unique, scores in range`);
 }
 

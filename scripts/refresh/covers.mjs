@@ -56,6 +56,9 @@ async function pool(items, n, fn) {
 export async function storeCovers(books, { budgetMin = 60 } = {}) {
   const deadline = Date.now() + budgetMin * 60e3;
   const grCovers = loadCache('gr-covers');
+  // A book whose page the books step has read: its cover was on it.
+  const pages = new Map(Object.values(loadCache('goodreads')).filter((g) => g.id && g.img).map((g) => [g.id, g.img]));
+  for (const b of books) if (!b.cover && b.gr && !grCovers[b.gr]?.img && pages.has(b.gr)) grCovers[b.gr] = { img: pages.get(b.gr), at: Date.now() };
   const misses = loadCache('cover-misses');
   const missed = (stem) => misses[stem] && misses[stem] > Date.now() - 60 * DAY;
   fs.mkdirSync(COVER_DIR, { recursive: true });

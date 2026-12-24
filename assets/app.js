@@ -244,6 +244,14 @@
         save();
       },
       list: function (kind) { return (data[kind] || []).slice(); },
+      // A title listed under another id now: saved as that one, once.
+      move: function (kind, from, to) {
+        var list = data[kind] || [], i = list.indexOf(from);
+        if (i < 0) return;
+        if (list.indexOf(to) >= 0) list.splice(i, 1); else list[i] = to;
+        sets[kind] = null;
+        save();
+      },
     };
   }
   var Favs = idStore('shelf_favs_v2');

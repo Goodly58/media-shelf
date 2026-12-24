@@ -19,7 +19,7 @@ const DETAIL = ['rtPath', 'mcSlug', 'wiki', 'blurb', 'ignUrl'];
 /** What the daily refresh changes: a film's release dates, how many episodes a series has. */
 const DAILY = { movies: ['rel'], shows: ['seasons', 'eps'] };
 /** Kept in data/, but nothing on the site shows it. */
-const UNUSED = ['free'];
+const UNUSED = ['free', 'lent'];
 // Lists of words, written as numbers that point into the shelf's own list of those words.
 const WORDS = ['genres', 'tags', 'country', 'cast'];
 

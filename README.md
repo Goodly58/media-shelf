@@ -25,7 +25,7 @@ IMDb · Metacritic · Rotten Tomatoes · Steam · Goodreads
     <td width="50%" valign="top">
       <img src=".github/readme/films.webp" width="100%" alt="The Films shelf, sorted by top rated">
       <br><b>Ranked shelves</b>
-      <br>Every film and series with 10,000+ IMDb votes, anime with 1,000+, books with 10,000+ Goodreads ratings, and PC games by Metacritic and Steam.
+      <br>Every film and series with 10,000+ IMDb votes, books with 10,000+ Goodreads ratings, anime and manga with 1,000+, and PC games by Metacritic and Steam.
     </td>
     <td width="50%" valign="top">
       <img src=".github/readme/details.webp" width="100%" alt="The Dark Knight's details: IMDb, Metacritic and Rotten Tomatoes scores, and its awards">

@@ -83,6 +83,7 @@ async function goodreadsPage(url) {
  * ISBNs for the same work, accepting a page only when its title and author
  * agree with ours.
  */
+export const bookKey = (b) => fold(b.title) + '|' + fold(b.author || '');
 export async function refreshBooks(books, { budgetMin = 60, maxAgeDays = 45, olOnlyMissing = false } = {}) {
   const ol = loadCache('openlibrary');
   const gr = loadCache('goodreads');
@@ -99,7 +100,7 @@ export async function refreshBooks(books, { budgetMin = 60, maxAgeDays = 45, olO
     // miss): nothing to do. A page read before dates were kept is read again.
     if (gr[k] && gr[k].at > stale && (gr[k].none || (gr[k].genres && 'pub' in gr[k]))) continue;
     // Open Library supplies the cover and first-publication year, and ISBNs when there is no Goodreads id.
-    if ((!b.gr || !b.cover || !b.year) && (!ol[k] || (!olOnlyMissing && ol[k].at < stale))) {
+    if (!b.pageOnly && (!b.gr || !b.cover || !b.year) && (!ol[k] || (!olOnlyMissing && ol[k].at < stale))) {
       try { ol[k] = { ...(await openLibrary(b)), at: Date.now() }; } catch (e) { log(`openlibrary ${b.title}: ${e.message}`); }
     }
     const isbns = [...new Set([b.isbn, ...(ol[k]?.isbns || [])].filter(Boolean))].slice(0, 4);

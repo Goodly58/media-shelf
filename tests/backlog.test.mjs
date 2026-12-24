@@ -178,10 +178,14 @@ ok('Goodreads: a book with another id is found by title (series dropped) and aut
 const HOBBITS = { books: [{ id: 'hobbit', title: 'The Hobbit', author: 'J. R. R. Tolkien', gr: '228531324' }, { id: 'hobbit-dixon', title: 'The Hobbit', author: 'Chuck Dixon', gr: '659469' },
   { id: 'sapiens', title: 'Sapiens: A Brief History of Humankind', author: 'Yuval Noah Harari' }, { id: 'sapiens-graphic', title: 'Sapiens: A Graphic History', author: 'Yuval Noah Harari' }] };
 const grHead = GOODREADS.split('\n')[0];
+const BLEACH = { books: [{ id: 'bleach', title: 'Bleach, Vol. 1', author: 'Tite Kubo', gr: '2880', wasGr: ['2879', '228531324'] }, ...HOBBITS.books] };
 const hob = B.matchFinished(B.readFinished(grHead + '\n5907,"The Hobbit, or There and Back Again",J.R.R. Tolkien,"Tolkien, J.R.R.",,="",="",5,4.3,Mariner,Paperback,366,2012,1937,2024/05/01,2024/04/01,,,read,,,,1,1' +
   '\n9,"Sapiens",Yuval Noah Harari,"Harari, Yuval Noah",,="",="",5,4.3,Harper,Paperback,443,2015,2011,2024/05/01,2024/04/01,,,read,,,,1,1', 'x.csv'), HOBBITS);
 ok('Goodreads: the title before its subtitle, by the same author', String(hob.books) === 'hobbit', JSON.stringify(hob));
 ok('Goodreads: a short title two of the author\'s books share matches neither', hob.books.indexOf('sapiens') < 0 && hob.books.indexOf('sapiens-graphic') < 0);
+const vols = B.matchFinished(B.readFinished(grHead + '\n2879,"Bleach, Volume 15",Tite Kubo,"Kubo, Tite",,="",="",5,4.3,Viz,Paperback,200,2006,2004,2024/05/01,2024/04/01,,,read,,,,1,1' +
+  '\n228531324,"The Hobbit",J.R.R. Tolkien,"Tolkien, J.R.R.",,="",="",5,4.3,Mariner,Paperback,366,2012,1937,2024/05/01,2024/04/01,,,read,,,,1,1', 'x.csv'), BLEACH);
+ok('Goodreads: a later volume is the series it went into, but no book loses its own id to one', String(vols.books) === 'bleach,hobbit', JSON.stringify(vols));
 ok('a file that is no export says so', B.readFinished('a,b\n1,2', 'x.csv').error === 'unknown');
 
 // A Letterboxd export in miniature: a ZIP with a stored and a deflated CSV, built here.

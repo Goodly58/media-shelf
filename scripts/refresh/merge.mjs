@@ -16,6 +16,8 @@ import { coverStem, coverFile } from './covers.mjs';
 import { TMDB_IMG } from './posters.mjs';
 import { facesFor } from './castphotos.mjs';
 import { slugRT } from './rottentomatoes.mjs';
+import { bookKey } from './books.mjs';
+import { GENRE as MANGA, shelfTitle, mangaFound, listManga } from './manga.mjs';
 
 const SCREEN_TAG_NAMES = new Set(SCREEN_TAGS.map((x) => x[0]));
 const GAME_NAMES = new Set(GAME_TAGS.map((x) => x[1]));
@@ -102,6 +104,7 @@ export async function mergeScreen(prevMovies, prevShows) {
     const c = cats[t.id]?.cats?.length ? cats[t.id].cats : null;
     const m = mc.get(t.id);
     const r = rt[t.id];
+    const hadImg = (!o.lent && o.img) || '';   // a poster lent by its series is not its own
     const wikiImg = images[t.id]?.img ? images[t.id].img.split('?')[0] : null;
     // Subgenres and themes from the curated taxonomy, on the same terms as the genres below.
     const had = (o.tags || []).filter((x) => SCREEN_TAG_NAMES.has(x));
@@ -133,7 +136,7 @@ export async function mergeScreen(prevMovies, prevShows) {
       rt: null, rtN: null, rta: null, rtaN: null, rtPath: null,
       // Series: TVmaze's portrait art first; Wikipedia's lead image is often a logo. TMDB's poster
       // stands in where neither has one (scripts/refresh/posters.mjs).
-      img: (t.kind === 'shows' && (tvmaze[t.id]?.img || (/tvmaze/.test(o.img || '') ? o.img : null))) || wikiImg || o.img ||
+      img: (t.kind === 'shows' && (tvmaze[t.id]?.img || (/tvmaze/.test(hadImg) ? hadImg : null))) || wikiImg || hadImg ||
         (posters[t.id]?.p ? TMDB_IMG + posters[t.id].p : null),
       wiki: w.wiki || o.wiki || null,
       // When a film of this year or last reached (or reaches) cinemas, digital and Blu-ray
@@ -196,6 +199,7 @@ export async function mergeScreen(prevMovies, prevShows) {
   for (const l of [movies, shows]) onePerPage(l);
   tidy(movies);
   tidy(shows);
+  lendPosters([...movies, ...shows]);
   for (const list of [movies, shows]) list.sort((a, b) => (b.votes || 0) - (a.votes || 0));
   const count = (l, k) => l.filter((r) => r[k] != null).length;
   for (const [name, l] of [['movies', movies], ['shows', shows]]) {
@@ -204,6 +208,28 @@ export async function mergeScreen(prevMovies, prevShows) {
   // TMDB's terms ask for its logo wherever its data is used; the build shows it when this is above zero.
   const tmdb = [...movies, ...shows].filter((r) => trailer.fromTmdb(r.id, r.yt)).length;
   return { movies, shows, tmdb, backups };
+}
+
+/**
+ * IMDb lists an anime's later seasons and its dub apart (Tokyo Ghoul: Root A; Dragon Ball Z, 1996), and no source has a
+ * poster for those: they show their series' own. Marked lent, so that one of theirs is still looked for.
+ */
+export function lendPosters(rows) {
+  const anime = rows.filter((r) => (r.tags || []).includes('Anime')), names = new Map();
+  // Its whole names first, then what comes before a colon (Initial D: First Stage), the best known of each.
+  const known = anime.filter((r) => r.img).sort((x, y) => (y.votes || 0) - (x.votes || 0));
+  for (const said of [(r) => [r.title, r.alt], (r) => [r.title.split(':')[0]]]) {
+    for (const r of known) for (const t of said(r)) { const k = fold(t || ''); if (k.length >= 4 && !names.has(k)) names.set(k, r); }
+  }
+  let n = 0;
+  for (const r of anime) {
+    if (r.img) continue;
+    let from = null;
+    for (const t of [r.title, r.alt]) for (let k = fold(t || ''); k && !from; k = k.replace(/ ?\S+$/, '')) from = names.get(k);
+    if (!from && /monogatari/i.test(r.title)) from = names.get('bakemonogatari');
+    if (from) { r.img = from.img; r.lent = 1; n++; }
+  }
+  if (n) log(`posters: ${n} anime show their series' own`);
 }
 
 /** Which of a title's two Rotten Tomatoes reads counts: the page Wikidata links, or the one found at
@@ -582,8 +608,19 @@ export function laterVolumes(book, rows) {
   const same = rows.filter((r) => work(r) === work(book));
   return same.every((r) => volume(r.title) > 1) ? same : [];
 }
-/** The year a book came out: Open Library's, else that of Goodreads' "First published". */
-const bookYear = (day, ol) => ol?.year || Number(String(day || '').slice(0, 4)) || null;
+/** The year a book came out: the earliest known. Open Library's, or the one on file, is often a later
+    edition's (Charlotte's Web, 1979); Goodreads' "First published" is the book's own. */
+export function bookYear(day, ...years) {
+  const known = [Number(String(day || '').slice(0, 4)), ...years].filter(Boolean);
+  return known.length ? Math.min(...known) : null;
+}
+// Books whose date on Goodreads is another book's, or a year out: { id: the year it did come out }, looked up by hand.
+const FIRST = JSON.parse(fs.readFileSync(path.join(ROOT, 'scripts', 'refresh', 'first-published.json'), 'utf8'));
+/** What a book's own Goodreads page said, by the page's id, once it has been read with its shelves. */
+export function grPage(gr) {
+  const pages = new Map(Object.values(gr).filter((g) => g.id && g.rating && g.genres?.length).map((g) => [g.id, g]));
+  return (b) => pages.get(b.gr) || null;
+}
 // Shelved as manga by some of Goodreads' readers, but a Canadian comic and a novel.
 const NOT_MANGA = new Set(['scott-pilgrims-precious-little-life-omalley', 'all-you-need-is-kill-sakurazaka']);
 
@@ -605,7 +642,7 @@ export function mergeBooks(prevBooks) {
   const gr = loadCache('goodreads');
   const ol = { ...loadCache('ol-covers'), ...loadCache('openlibrary') };
   const editions = loadCache('ol-editions');
-  const key = (b) => fold(b.title) + '|' + fold(b.author || '');
+  const key = bookKey, page = grPage(gr);
   const rows = [];
   let fresh = 0, kept = 0, dropped = 0;
   for (const b of prevBooks) {
@@ -617,15 +654,16 @@ export function mergeBooks(prevBooks) {
       cover: ol[k]?.cover || b.cover || null,
       blurb: b.blurb || null,
       cv: b.cv || null,   // replaced by setCoverFiles, which keeps it while a new cover is on its way
+      was: b.was || null, wasGr: b.wasGr || null,   // ids of entries it took in (a series' later volumes), here and on Goodreads
       day: b.day || null,   // when it first came out (Goodreads' "First published"), for Newest within a year
     };
     if (g && g.rating) { row.rating = g.rating; row.ratings = g.count; row.gr = g.id || row.gr; row.isbn = g.isbn || row.isbn; if (g.pub) row.day = g.pub; fresh++; }
     else if (row.rating != null) kept++;
     else { dropped++; continue; }
-    if (row.year == null) row.year = bookYear(row.day, ol[k]);
+    row.year = row.year == null ? bookYear(row.day, ol[k]?.year) : row.year < 0 ? row.year : bookYear(row.day, row.year);
     // Goodreads' own shelves decide genres and tags once a book has been read from its page.
     const shelves = g?.genres?.length ? g.genres : null;
-    row.genres = bookGenres(shelves, row.genres);
+    row.genres = bookGenres(shelves, row.genres).filter((g) => g !== MANGA || !NOT_MANGA.has(row.id));
     // Without shelves this run, earlier tags stand: they may have come from shelves.
     row.tags = shelves ? bookTags(shelves, ol[k]?.subjects) : b.tags?.length ? b.tags : bookTags(null, ol[k]?.subjects);
     // The verified edition's own cover beats the work's default, which may be a translation.
@@ -648,18 +686,20 @@ export function mergeBooks(prevBooks) {
   // A series is listed once, so by its first volume where the lists have it.
   for (const b of Object.values(lists).sort((x, y) => volume(x.title) - volume(y.title))) {
     if (b.count < 10000 || haveGr.has(b.gr)) continue;
-    const title = b.title.replace(/\s*\([^()]*#[\d.]+\)\s*$/, '').trim();
+    // Manga is listed below; what else is on its lists is told by its page, once that has been read.
+    const title = b.genre === MANGA ? shelfTitle(b.title) : b.title.replace(/\s*\([^()]*#[\d.]+\)\s*$/, '').trim();
+    if (b.genre === MANGA) { const p = page(b); if (!p || bookGenres(p.genres, []).includes(MANGA)) continue; }
     const row = { title, author: b.author, genres: [b.genre], rating: b.rating, ratings: b.count, gr: b.gr };
     const k = key(row);
     const main = work(row), later = laterVolumes(row, rows);
     if (haveKey.has(k) || (haveMain.has(main) && !later.length) || sameWork(b.author, b.count) || /box set|boxed set|collection set|books? \d+-\d+/i.test(title)) continue;
-    for (const r of later) rows.splice(rows.indexOf(r), 1);
+    for (const r of later) { rows.splice(rows.indexOf(r), 1); (row.was = row.was || []).push(r.id, ...(r.was || [])); }
     const g = gr[k];
     const shelves = g?.genres?.length && g.id === b.gr ? g.genres : null;
     row.genres = bookGenres(shelves, [bookGenre(b.genre, ol[k]?.subjects)]);
     row.tags = bookTags(shelves, ol[k]?.subjects);
     if (g && g.rating && g.id === b.gr) { row.rating = g.rating; row.ratings = g.count; row.isbn = g.isbn || null; row.day = g.pub || null; }
-    row.year = bookYear(row.day, ol[k]);
+    row.year = bookYear(row.day, ol[k]?.year);
     row.cover = ol[k]?.cover || null;
     if (row.isbn && editions[row.isbn]?.cover) row.cover = editions[row.isbn].cover;
     row.id = slugify(title) ? slugify(title + ' ' + (b.author || '').split(' ').pop()) : 'gr-' + b.gr;
@@ -668,6 +708,13 @@ export function mergeBooks(prevBooks) {
     added++;
   }
 
+  added += listManga(rows, mangaFound(lists, page), (b, p) => {
+    const k = key(b), row = { title: b.title, author: b.author, genres: bookGenres(p.genres, []), tags: bookTags(p.genres, null),
+      rating: p.rating, ratings: p.count, gr: b.gr, isbn: p.isbn || null, day: p.pub || null, year: bookYear(p.pub, p.pub ? null : ol[k]?.year), cover: null };
+    row.id = slugify(`${b.title} ${b.author.split(' ').pop()}`);
+    return row;
+  }).length;
+
   // The same book listed twice keeps its better-attested entry, under a unique id.
   const byKey = new Map();
   for (const r of rows) {
@@ -675,7 +722,7 @@ export function mergeBooks(prevBooks) {
     if (!byKey.has(k) || (r.ratings || 0) > (byKey.get(k).ratings || 0)) byKey.set(k, r);
   }
   const out = [...byKey.values()];
-  for (const r of out) if (NOT_MANGA.has(r.id)) r.genres = r.genres.filter((g) => g !== 'Manga & Comics');
+  for (const r of out) if (FIRST[r.id]) { r.year = FIRST[r.id]; if (Number(String(r.day || '').slice(0, 4)) !== r.year) r.day = null; }
   tidy(out);
   const ids = new Set();
   for (const r of out) { while (ids.has(r.id)) r.id += '-' + (r.year || 'b'); ids.add(r.id); }

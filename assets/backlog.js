@@ -540,6 +540,8 @@
         // Two books under one name: neither, rather than a guess.
         names(b.title, b.author).forEach(function (k) { byName.set(k, byName.has(k) ? null : b); });
       });
+      // Other volumes and editions of a manga series, listed as one.
+      books.forEach(function (b) { (b.wasGr || []).forEach(function (gr) { if (!byGr.has(gr)) byGr.set(gr, b); }); });
       found.items.forEach(function (it) {
         let b = (it.grId && byGr.get(it.grId)) || (it.isbn && byIsbn.get(it.isbn)) || null;
         if (!b) names(it.title, it.creator).some(function (k) { b = byName.get(k) || null; return b; });
