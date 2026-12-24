@@ -26,13 +26,16 @@ import { loadCache, CACHE } from './lib.mjs';
    usual: the share of checked entries that normally come back with an answer
    (Metacritic lists only a third of the games we ask about). Half of that is a fault.
    judged: which entries count, where some are known to have no answer. */
+// A page RT has under five critics on gives no Tomatometer, and often no audience score, by its own rules.
+const enough = (e) => !(e.n != null && e.n < 5);
 export const SOURCES = [
-  ['wikidata', 'Wikidata', 'wikidata', (e) => Boolean(e.wiki), 0.98],
+  // An article, a page elsewhere or a genre: most lesser-known anime have no article of their own.
+  ['wikidata', 'Wikidata', 'wikidata', (e) => Boolean(e.wiki || e.mc || e.rt || (e.genres && e.genres.length)), 0.98],
   ['images', 'Wikipedia posters', 'images', (e) => Boolean(e.img), 0.97],
   ['wp-categories', 'Wikipedia categories', 'categories', (e) => Boolean(e.cats && e.cats.length), 1],
   ['tvmaze', 'TVmaze posters', 'tvmaze', (e) => Boolean(e.img), 0.96],
-  ['rt', 'Rotten Tomatoes', 'rt', (e) => e.score != null, 0.9],
-  ['rt', 'Rotten Tomatoes audience', 'rt', (e) => e.aud != null, 0.85],
+  ['rt', 'Rotten Tomatoes', 'rt', (e) => e.score != null, 0.9, enough],
+  ['rt', 'Rotten Tomatoes audience', 'rt', (e) => e.aud != null, 0.85, enough],
   ['mc-user', 'Metacritic users', 'mcusers', (e) => e.score != null, 0.9],
   ['steam-reviews', 'Steam reviews', 'steam', (e) => e.score != null, 0.96],
   ['steam-tags', 'Steam tags', 'steam', (e) => Boolean(e.tags && e.tags.length), 0.94],

@@ -105,6 +105,9 @@ const psycho1998 = B.matchOne({ title: 'Psycho', year: 1998 }, movieIdx);
 ok('matches Psycho (1960) if the catalogue has it', psycho1960 ? psycho1960.year === 1960 : true);
 ok('refuses Psycho (1998) against the 1960 entry', !psycho1998 || psycho1998.year !== 1960);
 
+const twins = B.indexCatalogue([{ id: 'a', title: 'Imaginary', year: 2024 }, { id: 'b', title: 'The Imaginary', year: 2023 }]);
+ok('two of one name a year apart: the exact year decides', B.matchOne({ title: 'Imaginary', year: 2024 }, twins).id === 'a' && B.matchOne({ title: 'The Imaginary', year: 2023 }, twins).id === 'b');
+ok('and with neither year exact, or none given, we decline', B.matchOne({ title: 'Imaginary', year: 2025 }, twins) === null && B.matchOne({ title: 'Imaginary' }, twins) === null);
 ok('a title we do not stock returns null', B.matchOne({ title: 'A Book Nobody Has Heard Of', year: 2021 }, bookIdx) === null);
 
 /* -------------------------------- build ---------------------------------- */

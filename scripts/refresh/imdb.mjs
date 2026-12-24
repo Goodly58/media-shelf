@@ -13,6 +13,9 @@ import { IMDB_DIR, UA, log } from './lib.mjs';
 const BASE = 'https://datasets.imdbws.com/';
 export const FILM_TYPES = new Set(['movie', 'tvMovie', 'video']);
 export const SERIES_TYPES = new Set(['tvSeries', 'tvMiniSeries']);
+/* Anime's films made for television, and those IMDb files as shorts though they run 40 minutes or
+   more (Dragon Ball Z: Dead Zone), count as films too. */
+export const animeFilm = (type, runtime) => type === 'tvSpecial' || (type === 'short' && runtime >= 40);
 
 /* Download a dataset unless today's copy is already on disk. */
 export async function ensure(name, maxAgeHours = 20) {
@@ -160,10 +163,11 @@ export function castNames(cast, people) {
 }
 
 /**
- * Every film and series with at least `minVotes` IMDb votes, plus any title
- * in `keep` (ids already in the catalogue), with directors resolved to names.
+ * Every film and series with at least `minVotes` IMDb votes, or `animeVotes` for one that
+ * `anime({ id, kind, genres })` says is anime, plus any title in `keep` (ids already in the
+ * catalogue), with directors resolved to names.
  */
-export async function loadImdb({ minVotes = 10000, keep = new Set(), withCrew = true } = {}) {
+export async function loadImdb({ minVotes = 10000, animeVotes = minVotes, anime = () => false, keep = new Set(), withCrew = true } = {}) {
   const ratingsFile = await ensure('title.ratings');
   const basicsFile = await ensure('title.basics');
 
@@ -176,15 +180,16 @@ export async function loadImdb({ minVotes = 10000, keep = new Set(), withCrew = 
   const titles = new Map();
   for await (const r of rows(basicsFile)) {
     const [id, type, primary, original, isAdult, start, end, runtime, genres] = r;
-    const film = FILM_TYPES.has(type), series = SERIES_TYPES.has(type);
-    if (!film && !series) continue;
+    const series = SERIES_TYPES.has(type), special = animeFilm(type, Number(runtime));
+    if (!series && !special && !FILM_TYPES.has(type)) continue;
     const rt = ratings.get(id);
-    const wanted = keep.has(id) || (rt && rt[1] >= minVotes);
-    if (!wanted) continue;
+    if (!keep.has(id) && !(rt && rt[1] >= Math.min(minVotes, animeVotes))) continue;
     if (isAdult === '1') continue;
     const g = val(genres) ? genres.split(',').filter((x) => x !== 'Adult') : [];
+    const kind = series ? 'shows' : 'movies';
+    if (!keep.has(id) && (special || rt[1] < minVotes) && !anime({ id, kind, genres: g })) continue;
     titles.set(id, {
-      id, type, kind: film ? 'movies' : 'shows',
+      id, type, kind,
       title: primary, original: original !== primary ? original : null,
       year: val(start) ? Number(start) : null,
       end: val(end) ? Number(end) : null,

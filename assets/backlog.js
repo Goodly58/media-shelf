@@ -258,8 +258,10 @@
     const bucket = index.get(fold(item.title));
     if (!bucket || !bucket.length) return null;
     if (bucket.length === 1) return yearsAgree(item.year, bucket[0].year) ? bucket[0] : null;
-    // Several works share the name: the year decides, and if it cannot, we
-    // decline rather than guess.
+    // Several works share the name: the year decides, exactly if one has it, else
+    // to within the slack, and if it cannot, we decline rather than guess.
+    const exact = bucket.filter(function (r) { return item.year != null && Number(r.year) === Number(item.year); });
+    if (exact.length === 1) return exact[0];
     let best = null;
     for (let i = 0; i < bucket.length; i++) {
       if (!yearsAgree(item.year, bucket[i].year)) continue;

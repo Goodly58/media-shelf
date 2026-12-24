@@ -9,6 +9,7 @@ import path from 'node:path';
 import { loadCache, readData, writeData, fold, decode, log, ROOT, EXCLUDED } from './lib.mjs';
 import { matchScreen, loadOwners, notOwn, metascore, loadMcUsers } from './metacritic.mjs';
 import { loadEpisodes } from './imdb.mjs';
+import { loadAnime, isAnime, fromJapan } from './anime.mjs';
 import { SCREEN_TAGS, GAME_TAGS, screenTags, screenBroad, screenCountries, gameTags, bookGenres, bookTags } from './taxonomy.mjs';
 import { loadTrailers } from './trailers.mjs';
 import { coverStem, coverFile } from './covers.mjs';
@@ -82,6 +83,7 @@ export async function mergeScreen(prevMovies, prevShows) {
   const mcUser = loadMcUsers();
   const cats = loadCache('wp-categories');
   const trailer = loadTrailers();
+  const animeList = loadAnime();
   const backups = { movies: {}, shows: {} }, prevBackups = { movies: readBackups('movies'), shows: readBackups('shows') };
   const prev = {};
   for (const r of [...prevMovies, ...prevShows]) prev[r.id] = r;
@@ -101,6 +103,10 @@ export async function mergeScreen(prevMovies, prevShows) {
     const m = mc.get(t.id);
     const r = rt[t.id];
     const wikiImg = images[t.id]?.img ? images[t.id].img.split('?')[0] : null;
+    // Subgenres and themes from the curated taxonomy, on the same terms as the genres below.
+    const had = (o.tags || []).filter((x) => SCREEN_TAG_NAMES.has(x));
+    const tags = c ? screenTags(c, w.genres) : known && !had.some((x) => x !== 'Anime') ? screenTags(null, w.genres) : had;
+    const anime = isAnime(t, animeList, tags.includes('Anime')), from = c ? screenCountries(c) : (o.country || []);
     const row = {
       id: t.id,
       title: t.title,
@@ -116,11 +122,10 @@ export async function mergeScreen(prevMovies, prevShows) {
         : o.genres?.length ? [...new Set([...t.genres, ...o.genres])]
         : known ? [...new Set([...t.genres, ...broadGenres(w.genres).slice(0, 2)])]
         : t.genres).filter((g) => g !== 'Short' && g !== 'News').slice(0, 3),
-      // Subgenres and themes from the curated taxonomy, on the same terms.
-      tags: c ? screenTags(c, w.genres)
-        : o.tags?.some((x) => SCREEN_TAG_NAMES.has(x)) ? o.tags.filter((x) => SCREEN_TAG_NAMES.has(x))
-        : known ? screenTags(null, w.genres) : [],
-      country: c ? screenCountries(c) : (o.country || []),
+      // Anime goes by the list (anime.mjs): the page's Anime filter must miss none, and hide no others.
+      tags: [...tags.filter((x) => x !== 'Anime'), ...(anime ? ['Anime'] : [])],
+      // Wikipedia files anime by year ("2013 anime television series debuts"), often with no country.
+      country: from.length ? from : anime && fromJapan(t.id, animeList) ? ['Japan'] : [],
       by: (t.kind === 'movies' ? (t.directors || []).slice(0, 2).join(', ')
         : known && w.creators && w.creators.length ? w.creators.slice(0, 2).join(', ') : (o.by || (t.directors || []).slice(0, 2).join(', '))) || null,
       imdb: t.imdb, votes: t.votes,
@@ -185,7 +190,7 @@ export async function mergeScreen(prevMovies, prevShows) {
   };
 
   const built = films.map((t) => [t, build(t, mcFilm)]);
-  const movies = built.filter(([t, row]) => !isVideoExtra(t.type, row)).map(([, row]) => row);
+  const movies = built.filter(([t, row]) => row.tags.includes('Anime') || !isVideoExtra(t.type, row)).map(([, row]) => row);
   if (built.length > movies.length) log(`films: ${built.length - movies.length} home-video extras left out`);
   const shows = series.map((t) => build(t, mcShow));
   for (const l of [movies, shows]) onePerPage(l);
@@ -212,7 +217,8 @@ export function rtPage(linked, found) {
 /**
  * A Rotten Tomatoes page is one title's. Where two of ours point to the same one (Wikidata gives a
  * remake's page to the first film as well), it stays with the one its address names, or else the
- * better known, and the others go without its scores. A series IMDb lists twice keeps them on both.
+ * better known, and the others go without its scores. A series IMDb lists twice keeps them on both,
+ * under one name or its original one (Yu-Gi-Oh! and Yu-Gi-Oh! Duel Monsters).
  */
 export function onePerPage(rows) {
   const at = new Map();
@@ -223,7 +229,7 @@ export function onePerPage(rows) {
     const named = (r) => [r.title, r.alt].some((t) => t && slugRT(t) === name);
     const [own] = l.slice().sort((a, b) => named(b) - named(a) || (b.votes || 0) - (a.votes || 0));
     for (const r of l) {
-      if (r === own || (r.title === own.title && r.by === own.by)) continue;
+      if (r === own || (r.title === own.title && r.by === own.by) || (r.year === own.year && (r.title === own.alt || r.alt === own.title))) continue;
       r.rt = r.rtN = r.rta = r.rtaN = r.rtPath = null;
       log(`rt: ${page} is ${own.title} (${own.year}), not ${r.title} (${r.year})`);
     }
@@ -239,8 +245,8 @@ export function isVideoExtra(type, row) {
 }
 
 /* Genres held by only a handful of titles are noise in a filter list, and a
-   title's tags read best most specific first. */
-function tidy(rows) {
+   title's tags read best most specific first. Anime is a filter of its own, so it always stays. */
+export function tidy(rows) {
   const gn = {}, tn = {};
   for (const r of rows) {
     for (const g of r.genres || []) gn[g] = (gn[g] || 0) + 1;
@@ -248,7 +254,8 @@ function tidy(rows) {
   }
   for (const r of rows) {
     r.genres = (r.genres || []).filter((g) => gn[g] >= 8);
-    r.tags = (r.tags || []).filter((t) => tn[t] >= 3).sort((a, b) => tn[a] - tn[b]).slice(0, 12);
+    const tags = (r.tags || []).filter((t) => tn[t] >= 3 || t === 'Anime').sort((a, b) => tn[a] - tn[b]);
+    r.tags = tags.indexOf('Anime') < 12 ? tags.slice(0, 12) : [...tags.slice(0, 11), 'Anime'];
   }
 }
 
@@ -564,7 +571,21 @@ export function bookGenre(listGenre, subjects) {
   if (!own) return best[1] >= 2 ? best[0] : listGenre;
   return own[1] >= best[1] ? listGenre : best[0];
 }
-const mainTitle = (t) => fold(String(t).split(/[:(]|,\s*(vol|or)\b/i)[0]);
+const mainTitle = (t) => fold(String(t).split(/[:(]|,\s*(?:volume|vol|or)\b|\s+vol(?:ume)?\.?\s*\d/i)[0]);
+/** What a book is told from others by: its name without subtitle or volume, and its author. */
+const work = (b) => mainTitle(b.title) + '|' + fold(b.author || '');
+/** The volume a title names ("Naruto, Vol. 11: Impassioned Efforts" is 11), or 0. */
+export const volume = (t) => Number((String(t).match(/\bvol(?:ume)?\.?\s*0*(\d+)/i) || String(t).match(/#(\d+)/) || [])[1]) || 0;
+/** The listed later volumes a series' first one takes the place of (Naruto was here by its 11th alone); none if it has an earlier entry. */
+export function laterVolumes(book, rows) {
+  if (volume(book.title) !== 1) return [];
+  const same = rows.filter((r) => work(r) === work(book));
+  return same.every((r) => volume(r.title) > 1) ? same : [];
+}
+/** The year a book came out: Open Library's, else that of Goodreads' "First published". */
+const bookYear = (day, ol) => ol?.year || Number(String(day || '').slice(0, 4)) || null;
+// Shelved as manga by some of Goodreads' readers, but a Canadian comic and a novel.
+const NOT_MANGA = new Set(['scott-pilgrims-precious-little-life-omalley', 'all-you-need-is-kill-sakurazaka']);
 
 
 /** Each book's cover kept with the site (covers/), named by its source; until there is one, the site asks Open Library. */
@@ -601,6 +622,7 @@ export function mergeBooks(prevBooks) {
     if (g && g.rating) { row.rating = g.rating; row.ratings = g.count; row.gr = g.id || row.gr; row.isbn = g.isbn || row.isbn; if (g.pub) row.day = g.pub; fresh++; }
     else if (row.rating != null) kept++;
     else { dropped++; continue; }
+    if (row.year == null) row.year = bookYear(row.day, ol[k]);
     // Goodreads' own shelves decide genres and tags once a book has been read from its page.
     const shelves = g?.genres?.length ? g.genres : null;
     row.genres = bookGenres(shelves, row.genres);
@@ -615,7 +637,7 @@ export function mergeBooks(prevBooks) {
   const haveGr = new Set(rows.map((r) => r.gr).filter(Boolean));
   const haveKey = new Set(rows.map(key));
   // "Just Mercy" and "Just Mercy: A Story of Justice and Redemption" are one book.
-  const haveMain = new Set(rows.map((r) => mainTitle(r.title) + '|' + fold(r.author || '')));
+  const haveMain = new Set(rows.map(work));
   // Goodreads counts ratings per work, so one author with the same count is the same
   // book under another title (Philosopher's Stone and Sorcerer's Stone).
   const counts = new Map();
@@ -623,19 +645,21 @@ export function mergeBooks(prevBooks) {
   rows.forEach(noteCount);
   const sameWork = (author, n) => (counts.get(fold(author || '')) || []).some((c) => c && Math.abs(c - n) / n < 0.01);
   let added = 0;
-  for (const b of Object.values(lists)) {
+  // A series is listed once, so by its first volume where the lists have it.
+  for (const b of Object.values(lists).sort((x, y) => volume(x.title) - volume(y.title))) {
     if (b.count < 10000 || haveGr.has(b.gr)) continue;
     const title = b.title.replace(/\s*\([^()]*#[\d.]+\)\s*$/, '').trim();
     const row = { title, author: b.author, genres: [b.genre], rating: b.rating, ratings: b.count, gr: b.gr };
     const k = key(row);
-    const main = mainTitle(title) + '|' + fold(b.author || '');
-    if (haveKey.has(k) || haveMain.has(main) || sameWork(b.author, b.count) || /box set|boxed set|collection set|books? \d+-\d+/i.test(title)) continue;
+    const main = work(row), later = laterVolumes(row, rows);
+    if (haveKey.has(k) || (haveMain.has(main) && !later.length) || sameWork(b.author, b.count) || /box set|boxed set|collection set|books? \d+-\d+/i.test(title)) continue;
+    for (const r of later) rows.splice(rows.indexOf(r), 1);
     const g = gr[k];
     const shelves = g?.genres?.length && g.id === b.gr ? g.genres : null;
     row.genres = bookGenres(shelves, [bookGenre(b.genre, ol[k]?.subjects)]);
     row.tags = bookTags(shelves, ol[k]?.subjects);
     if (g && g.rating && g.id === b.gr) { row.rating = g.rating; row.ratings = g.count; row.isbn = g.isbn || null; row.day = g.pub || null; }
-    row.year = ol[k]?.year || null;
+    row.year = bookYear(row.day, ol[k]);
     row.cover = ol[k]?.cover || null;
     if (row.isbn && editions[row.isbn]?.cover) row.cover = editions[row.isbn].cover;
     row.id = slugify(title) ? slugify(title + ' ' + (b.author || '').split(' ').pop()) : 'gr-' + b.gr;
@@ -651,6 +675,7 @@ export function mergeBooks(prevBooks) {
     if (!byKey.has(k) || (r.ratings || 0) > (byKey.get(k).ratings || 0)) byKey.set(k, r);
   }
   const out = [...byKey.values()];
+  for (const r of out) if (NOT_MANGA.has(r.id)) r.genres = r.genres.filter((g) => g !== 'Manga & Comics');
   tidy(out);
   const ids = new Set();
   for (const r of out) { while (ids.has(r.id)) r.id += '-' + (r.year || 'b'); ids.add(r.id); }

@@ -10,8 +10,8 @@ const GR = 'https://www.goodreads.com';
    contain to count as that genre's list. Most specific genres first: a book
    on both a manga list and a fantasy list is filed as manga. */
 export const GENRE_LISTS = [
-  ['Graphic Novels', ['graphic-novels', 'comics'], /graphic novel|comic/i],
   ['Manga & Comics', ['manga'], /manga/i],
+  ['Graphic Novels', ['graphic-novels', 'comics'], /graphic novel|comic/i],
   ['Children & Middle Grade', ['middle-grade', 'childrens'], /middle.grade|children/i],
   ['Young Adult', ['young-adult'], /young adult|\bya\b/i],
   ['Horror', ['horror'], /horror/i],
@@ -33,6 +33,12 @@ export const GENRE_LISTS = [
   ['Classics', ['classics'], /classic/i],
   ['Literary Fiction', ['literary-fiction'], /literary fiction/i],
 ];
+
+/* How many lists a genre is read from, where that is not the usual number: two manga lists left out
+   most of the big series (Chainsaw Man, Jujutsu Kaisen). */
+const LISTS = { 'Manga & Comics': 12 };
+/* Raised when the lists asked for change, so the next run reads them again rather than in a month. */
+const VERSION = 2;
 
 /* Lists that are about something else: a year, a debut crop, cover art,
    a season, a reading challenge, a single author. */
@@ -84,19 +90,19 @@ function parseList(html) {
  */
 export async function crawlGenreLists({ listsPerGenre = 2, pages = 3, maxAgeDays = 25, force = false, budgetMin = 20 } = {}) {
   const cache = loadCache('goodreads-lists', { books: {}, lists: {} });
-  if (!force && cache.at && Date.now() - cache.at < maxAgeDays * 864e5) return cache;
+  if (!force && cache.v === VERSION && cache.at && Date.now() - cache.at < maxAgeDays * 864e5) return cache;
   const deadline = Date.now() + budgetMin * 60e3;
   const books = {};
   let complete = true;
   for (const [genre, tags] of GENRE_LISTS) {
     // Out of time: keep what earlier crawls found and pick up the rest next run.
     if (Date.now() > deadline) { complete = false; break; }
-    const lists = [];
+    const lists = [], take = LISTS[genre] || listsPerGenre;
     for (const tag of tags) {
-      try { for (const l of await listsForTag(tag, genre, listsPerGenre)) if (!lists.some((x) => x.id === l.id)) lists.push(l); }
+      try { for (const l of await listsForTag(tag, genre, take)) if (!lists.some((x) => x.id === l.id)) lists.push(l); }
       catch (e) { log(`goodreads tag ${tag}: ${e.message}`); }
     }
-    cache.lists[genre] = lists.sort((a, b) => b.score - a.score).slice(0, listsPerGenre);
+    cache.lists[genre] = lists.sort((a, b) => b.score - a.score).slice(0, take);
     for (const l of cache.lists[genre]) {
       for (let p = 1; p <= pages; p++) {
         let html;
@@ -111,7 +117,7 @@ export async function crawlGenreLists({ listsPerGenre = 2, pages = 3, maxAgeDays
     log(`goodreads lists: ${genre} via ${cache.lists[genre].map((l) => l.title).join(' / ') || 'nothing'}; ${Object.keys(books).length} books so far`);
   }
   cache.books = complete ? books : { ...cache.books, ...books };
-  if (complete) cache.at = Date.now();
+  if (complete) { cache.at = Date.now(); cache.v = VERSION; }
   saveCache('goodreads-lists', cache);
   return cache;
 }

@@ -9,6 +9,8 @@
   var TRAILERS = kind === 'movies' || kind === 'shows' || kind === 'games';
   // Shelves whose titles have a billed cast (data/list/{kind}-cast.json), and whose people can be followed.
   var CAST = kind === 'movies' || kind === 'shows';
+  // Shelves whose anime (books: manga) can be listed alone or left out: [name, the field and value that say so].
+  var ANIME = { movies: ['Anime', 'tags', 'Anime'], shows: ['Anime', 'tags', 'Anime'], books: ['Manga', 'genres', 'Manga & Comics'] }[kind];
   // Where a shelf's finished titles can be imported from (backlog.js reads each kind of export).
   var IMPORT = { movies: 'Letterboxd or IMDb', shows: 'IMDb', books: 'Goodreads' };
   var BUILD = (document.querySelector('meta[name="shelf-build"]') || {}).content || '';
@@ -23,7 +25,7 @@
       sorts: [['top', 'Top rated'], ['popular', 'Most popular'], ['mc', 'Metacritic critics'], ['mcu', 'Metacritic users'], ['rt', 'Rotten Tomatoes critics'], ['rta', 'Rotten Tomatoes audience'], ['new', 'Newest'], ['old', 'Oldest'], ['az', 'A–Z']],
       badge: { mc: 'mc', mcu: 'mcu', rt: 'rt', rta: 'rta' }, defBadge: 'imdb', avg: 'imdb',
       min: { key: 'imdb', label: 'IMDb rating', max: 10, step: 0.5, fmt: function (v) { return '★ ' + v.toFixed(1); } },
-      votes: { label: 'IMDb votes', unit: 'votes', steps: [25e3, 5e4, 1e5, 25e4, 5e5, 1e6] },
+      votes: { label: 'IMDb votes', unit: 'votes', steps: [1e4, 25e3, 5e4, 1e5, 25e4, 5e5, 1e6] },
       fields: function (r) { return [r.title, r.alt, r.by].join(' '); },
       meta: function (r) { return S.relLabel(r) || S.awardLine(r) || (r.genres || [])[0]; },
       top: function (r, c) { return weighted(r.imdb, r.votes || 0, 25000, c); },
@@ -33,7 +35,7 @@
       sorts: [['top', 'Top rated'], ['popular', 'Most popular'], ['mc', 'Metacritic critics'], ['mcu', 'Metacritic users'], ['rt', 'Rotten Tomatoes critics'], ['rta', 'Rotten Tomatoes audience'], ['new', 'Newest'], ['old', 'Oldest'], ['az', 'A–Z']],
       badge: { mc: 'mc', mcu: 'mcu', rt: 'rt', rta: 'rta' }, defBadge: 'imdb', avg: 'imdb',
       min: { key: 'imdb', label: 'IMDb rating', max: 10, step: 0.5, fmt: function (v) { return '★ ' + v.toFixed(1); } },
-      votes: { label: 'IMDb votes', unit: 'votes', steps: [25e3, 5e4, 1e5, 25e4, 5e5] },
+      votes: { label: 'IMDb votes', unit: 'votes', steps: [1e4, 25e3, 5e4, 1e5, 25e4, 5e5] },
       fields: function (r) { return [r.title, r.alt, r.by].join(' '); },
       meta: function (r) { return S.awardLine(r) || (r.genres || [])[0]; },
       top: function (r, c) { return weighted(r.imdb, r.votes || 0, 15000, c); },
@@ -73,9 +75,10 @@
 
   // done: '' any, 'no' only those not finished yet, 'yes' only finished ones (watched, read, played).
   // who: a person (cast or director), only their titles.
+  // anime: '' any, 'only' nothing else, 'none' without it (books: manga).
   // years: the stretches of years picked, [[from, to], ...], a decade each or one typed in; spans: the
   // same with neighbours joined, which is what filters (setYears keeps the two together).
-  function defaults() { return { q: '', sort: 'top', genres: [], tags: [], match: 'all', country: [], years: [], spans: [], min: null, votes: null, len: '', status: '', saved: false, hidden: false, done: '', who: '', rel: '', award: [], view: '', rsort: 'shuffle' }; }
+  function defaults() { return { q: '', sort: 'top', genres: [], tags: [], match: 'all', country: [], years: [], spans: [], min: null, votes: null, len: '', status: '', saved: false, hidden: false, done: '', who: '', rel: '', anime: '', award: [], view: '', rsort: 'shuffle' }; }
 
   /* ------------------------------------------------------------- url state */
   function readURL() {
@@ -83,7 +86,8 @@
     var s = defaults();
     s.q = p.get('q') || '';
     if (CONFIG.sorts.some(function (x) { return x[0] === p.get('sort'); })) s.sort = p.get('sort');
-    s.genres = (p.get('genre') || '').split(',').filter(Boolean);
+    // (A comma with a space after it is part of a name: Art, Music & Film.)
+    s.genres = (p.get('genre') || '').split(/,(?! )/).filter(Boolean);
     s.tags = (p.get('theme') || '').split(',').filter(Boolean);
     s.match = p.get('match') === 'any' ? 'any' : 'all';
     s.country = (p.get('country') || '').split(',').filter(Boolean);
@@ -98,6 +102,8 @@
     s.done = p.get('seen') === 'no' || p.get('seen') === 'yes' ? p.get('seen') : '';
     s.who = CAST ? (p.get('who') || '').trim() : '';
     s.rel = kind === 'movies' && /^(cinema|new)$/.test(p.get('rel') || '') ? p.get('rel') : '';
+    var an = ANIME && p.get(ANIME[0].toLowerCase());
+    s.anime = an === 'only' || an === 'none' ? an : '';
     s.view = p.get('view') === 'trailers' && TRAILERS ? 'trailers' : '';
     if (CONFIG.sorts.some(function (x) { return x[0] === p.get('rsort'); })) s.rsort = p.get('rsort');
     return s;
@@ -121,6 +127,7 @@
     if (state.done) p.set('seen', state.done);
     if (state.who) p.set('who', state.who);
     if (state.rel) p.set('rel', state.rel);
+    if (state.anime) p.set(ANIME[0].toLowerCase(), state.anime);
     if (state.view) p.set('view', state.view);
     if (state.view && state.rsort !== 'shuffle') p.set('rsort', state.rsort);
     var qs = p.toString();
@@ -307,8 +314,12 @@
     if (s.who && !hasPerson(r, s.who)) return false;
     // In cinemas now, or new at home (scripts/refresh/releases.mjs).
     if (s.rel && S.relState(r) !== s.rel) return false;
+    if (s.anime && (s.anime === 'only') !== isAnime(r)) return false;
     return true;
   }
+  function isAnime(r) { var l = r[ANIME[1]]; return Boolean(l) && l.indexOf(ANIME[2]) >= 0; }
+  /* Anime picked from a title's details, with anime left out until now. */
+  function allowAnime(name) { if (ANIME && name === ANIME[2] && state.anime === 'none') state.anime = ''; }
   /* In the billed cast, or among the directors (series: creators). */
   function hasPerson(r, who) { return (r._cast && r._cast.indexOf(who) >= 0) || names(r.by).indexOf(who) >= 0; }
   function hasAll(r, s) {
@@ -451,13 +462,14 @@
   window.addEventListener('resize', chipFade);
 
   function filterCount() {
-    return (state.spans.length ? 1 : 0) + (state.min != null ? 1 : 0) + (state.votes ? 1 : 0) + (state.len ? 1 : 0) + (state.status ? 1 : 0) + (state.saved ? 1 : 0) + (state.hidden ? 1 : 0) + (state.done ? 1 : 0) + (state.rel ? 1 : 0) + (state.country.length ? 1 : 0) + (state.award.length ? 1 : 0);
+    return (state.spans.length ? 1 : 0) + (state.min != null ? 1 : 0) + (state.votes ? 1 : 0) + (state.len ? 1 : 0) + (state.status ? 1 : 0) + (state.saved ? 1 : 0) + (state.hidden ? 1 : 0) + (state.done ? 1 : 0) + (state.rel ? 1 : 0) + (state.anime ? 1 : 0) + (state.country.length ? 1 : 0) + (state.award.length ? 1 : 0);
   }
   function renderActive() {
     var pills = [];
     var add = function (label, key, val) { pills.push('<button class="pill" data-drop="' + key + '" data-val="' + esc(val || '') + '">' + esc(label) + icon('x') + '</button>'); };
     if (state.who) add(state.who, 'who');
     if (state.rel) add(REL[state.rel], 'rel');
+    if (state.anime) add(state.anime === 'only' ? ANIME[0] + ' only' : 'No ' + ANIME[0].toLowerCase(), 'anime');
     state.spans.forEach(function (y, i) { add(y[0] && y[1] ? (y[0] === y[1] ? y[0] : y[0] + '–' + y[1]) : y[0] ? y[0] + ' or later' : 'Up to ' + y[1], 'years', String(i)); });
     if (state.min != null) add(S.METRICS[CONFIG.min.key].label + ' ' + CONFIG.min.fmt(state.min) + (CONFIG.min.key === 'mc' ? '' : '+'), 'min');
     if (state.votes) add(S.compact(state.votes) + '+ ' + CONFIG.votes.unit, 'votes');
@@ -596,14 +608,15 @@
       b.setAttribute('aria-pressed', String(state.votes === v));
       if (v) b.lastChild.textContent = (vc[v] || 0).toLocaleString();
     });
-    if (kind === 'movies') {
-      var rc = relCounts();
-      filtersDlg.querySelectorAll('[data-seg="rel"]').forEach(function (b) {
+    var recount = function (key, counts) {
+      filtersDlg.querySelectorAll('[data-seg="' + key + '"]').forEach(function (b) {
         var v = b.getAttribute('data-val');
-        b.setAttribute('aria-pressed', String(state.rel === v));
-        if (v) b.lastChild.textContent = (rc[v] || 0).toLocaleString();
+        b.setAttribute('aria-pressed', String(state[key] === v));
+        if (v) b.lastChild.textContent = (counts[v] || 0).toLocaleString();
       });
-    }
+    };
+    if (kind === 'movies') recount('rel', relCounts());
+    if (ANIME) recount('anime', animeCounts());
     var ac = awardCounts();
     filtersDlg.querySelectorAll('[data-award]').forEach(function (b) {
       var k = b.getAttribute('data-award');
@@ -633,6 +646,12 @@
     }
     return rc;
   }
+  /* Anime (books: manga), and everything else, within everything else picked. */
+  function animeCounts() {
+    var s2 = Object.assign({}, state, { anime: '' }), nc = { only: 0, none: 0 };
+    for (var i = 0; i < items.length; i++) if (matches(items[i], s2)) nc[isAnime(items[i]) ? 'only' : 'none']++;
+    return nc;
+  }
   /* Award winners per award, within everything else picked. */
   function awardCounts() {
     var s2 = Object.assign({}, state, { award: [] }), ac = {};
@@ -661,12 +680,11 @@
       CONFIG.votes.steps.map(function (v) {
         return '<button class="chip" type="button" data-votes="' + v + '" aria-pressed="' + (state.votes === v) + '">' + S.compact(v) + '+<small>' + (vc[v] || 0).toLocaleString() + '</small></button>';
       }).join('') + '</div></div>';
+    if (ANIME) html += seg(ANIME[0], 'anime', [['', 'Any'], ['only', 'Only'], ['none', 'None']], animeCounts());
     if (kind === 'movies') html += seg('Length', 'len', [['', 'Any'], ['short', 'Under 90 min'], ['mid', '90 to 120 min'], ['long', 'Over 2 hours']]);
     if (kind === 'movies') {
       var rc = relCounts();
-      if (rc.cinema || rc.new || state.rel) html += '<div class="row-field"><label>Release</label><div class="seg">' + [['', 'Any'], ['cinema', REL.cinema], ['new', REL.new]].map(function (o) {
-        return '<button class="chip" type="button" data-seg="rel" data-val="' + o[0] + '" aria-pressed="' + (state.rel === o[0]) + '">' + o[1] + (o[0] ? '<small>' + (rc[o[0]] || 0).toLocaleString() + '</small>' : '') + '</button>';
-      }).join('') + '</div></div>';
+      if (rc.cinema || rc.new || state.rel) html += seg('Release', 'rel', [['', 'Any'], ['cinema', REL.cinema], ['new', REL.new]], rc);
     }
     if (kind === 'shows') html += seg('Status', 'status', [['', 'Any'], ['ongoing', 'Ongoing'], ['ended', 'Ended'], ['mini', 'Miniseries']]);
     if (kind === 'movies' || kind === 'shows') {
@@ -698,13 +716,14 @@
   function renderDecades() {
     filtersDlg.querySelectorAll('[data-dec]').forEach(function (c) { c.setAttribute('aria-pressed', String(decadeOn(DECADES[c.getAttribute('data-dec')]))); });
   }
-  /* A row of choices, one of them on. With no label, the choices alone, for a row built around them. */
-  function seg(label, key, opts) {
+  /* A row of choices, one of them on; with counts, each but the first ("Any") says how many titles it
+     leaves. With no label, the choices alone, for a row built around them. */
+  function seg(label, key, opts, counts) {
     var cur = key === 'show' ? (state.saved ? 'saved' : state.hidden ? 'hidden' : '') : state[key];
     var chips = opts.map(function (o) {
-      return '<button class="chip" data-seg="' + key + '" data-val="' + o[0] + '" aria-pressed="' + (cur === o[0]) + '">' + o[1] + '</button>';
+      return '<button class="chip" type="button" data-seg="' + key + '" data-val="' + o[0] + '" aria-pressed="' + (cur === o[0]) + '">' + o[1] + (counts && o[0] ? '<small>' + (counts[o[0]] || 0).toLocaleString() + '</small>' : '') + '</button>';
     }).join('');
-    return label == null ? chips : '<div class="row-field"><label>' + label + '</label><div class="seg">' + chips + '</div></div>';
+    return label == null ? chips : '<div class="row-field"><label>' + label + '</label><div class="seg" role="group" aria-label="' + label + '">' + chips + '</div></div>';
   }
   filtersDlg.addEventListener('input', function (e) {
     if (e.target.id === 'fMin') {
@@ -1214,7 +1233,7 @@
       e.preventDefault();
       var g = chip.getAttribute('data-chip');
       if (!g) { state.genres = []; state.tags = []; }
-      else if (chip.closest('#detailBody')) { state.genres = [g]; state.tags = []; detailDlg.close(); }
+      else if (chip.closest('#detailBody')) { state.genres = [g]; state.tags = []; allowAnime(g); detailDlg.close(); }
       else toggleIn(state.genres, g);
       apply(true);
       return;
@@ -1223,7 +1242,7 @@
     if (tag) {
       e.preventDefault();
       var v = tag.getAttribute('data-tag');
-      if (tag.closest('#detailBody')) { state.genres = []; state.tags = [v]; detailDlg.close(); }
+      if (tag.closest('#detailBody')) { state.genres = []; state.tags = [v]; allowAnime(v); detailDlg.close(); }
       else toggleIn(state.tags, v);
       apply(true);
       return;
@@ -1273,6 +1292,11 @@
       if (key === 'show') { state.saved = val === 'saved'; state.hidden = val === 'hidden'; } else state[key] = val;
       sg.parentNode.querySelectorAll('.chip').forEach(function (c) { c.setAttribute('aria-pressed', String(c === sg)); });
       apply(true);
+      // The rows below it (countries, awards, release) can be quite different ones with and without anime.
+      if (key === 'anime' && loaded) {
+        openFilters();
+        filtersDlg.querySelector('[data-seg="anime"][data-val="' + val + '"]').focus({ preventScroll: true });
+      }
       return;
     }
     var drop = t.closest('[data-drop]');

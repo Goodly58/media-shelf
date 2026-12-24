@@ -73,12 +73,14 @@
   /* ------------------------------------------------------------ order */
   /* A weighted shuffle (each title draws random^(1/weight)): better-rated, better-known
      titles tend to come sooner, every change of genre or filter deals a new order, and
-     anything watched recently goes after everything that was not. */
+     anything watched recently goes after everything that was not. Anime few have rated on IMDb
+     comes up less, so it does not take over the feed, unless anime is what was asked for. */
   function shuffle(rows) {
-    var avg = C.avgTop(), recent = {};
+    var avg = C.avgTop(), recent = {}, all = C.state().anime === 'only';
     for (var i = 0; i < seen.length; i++) recent[seen[i]] = 1;
     return rows.map(function (r) {
       var w = Math.exp(Math.max(-2.5, Math.min(2.5, (r._top - avg) * 0.8)));
+      if (!all && r.votes < 1e4) w *= 0.25;
       return [Math.pow(Math.random(), 1 / w) - (recent[r.id] ? 2 : 0), r];
     }).sort(function (a, b) { return b[0] - a[0]; }).map(function (x) { return x[1]; });
   }

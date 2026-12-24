@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { loadCache, saveCache, readData, writeData, writeMeta, writeBackups, writeEpisodes, writeCredits, compact, log, traffic, CACHE, EXCLUDED } from './lib.mjs';
 import { loadImdb, loadEpisodeGrid, loadCast } from './imdb.mjs';
+import { refreshAnime, loadAnime, isAnime, FIXED } from './anime.mjs';
 import { resolveWikidata, resolveSteam } from './wikidata.mjs';
 import { crawlAll, gameScore, refreshMcUsers, matchScreen, loadOwners, ownPages, notOwn, nextPage, checkOwners } from './metacritic.mjs';
 import { resolveImages, searchArticle } from './wikipedia.mjs';
@@ -65,15 +66,22 @@ const health = (notes = []) => {
   log(report.ok ? 'health: all sources fine' : `health: ${report.problems.join('; ')}`);
 };
 const MIN_VOTES = 10000;
+// Anime's fans rate on their own sites (MyAnimeList, AniList): of the 1,000 most popular on AniList,
+// 41% have 10,000 votes on IMDb, 96% have 1,000.
+const ANIME_VOTES = 1000;
 const MIN_STEAM_REVIEWS = 10000;
 
 const before = {};
 for (const k of ['games', 'books', 'movies', 'shows']) before[k] = readData(k);
 
 /* ---------------------------------------------------- films and series */
+// Which titles are anime (Wikidata), before the votes they need are looked at.
+await step('anime', refreshAnime);
 await step('imdb', async () => {
-  const keep = new Set([...before.movies, ...before.shows].map((r) => r.id));
-  const { titles } = await loadImdb({ minVotes: MIN_VOTES, keep });
+  // What is listed stays, unless it came in by the lower bar and has been ruled out since (anime.json).
+  const keep = new Set([...before.movies, ...before.shows].filter((r) => !(FIXED.not[r.id] && r.votes < MIN_VOTES)).map((r) => r.id));
+  const list = loadAnime();
+  const { titles } = await loadImdb({ minVotes: MIN_VOTES, animeVotes: ANIME_VOTES, anime: (t) => isAnime(t, list), keep });
   saveCache('imdb-selected', [...titles.values()].filter((t) => !EXCLUDED[t.id]));
 });
 const selected = () => loadCache('imdb-selected', []).filter((t) => !EXCLUDED[t.id]);
@@ -276,7 +284,8 @@ await Promise.all([
   step('books', async () => {
     // New books from Goodreads' genre lists (re-crawled about monthly), then rolling re-verification.
     await crawlGenreLists({ listsPerGenre: 2, pages: 3 });
-    const order = before.books.slice().sort((a, b) => (b.ratings || 0) - (a.ratings || 0));
+    // Those never looked up (new from the lists: no year yet) first, then the most rated.
+    const order = before.books.slice().sort((a, b) => (a.year != null) - (b.year != null) || (b.ratings || 0) - (a.ratings || 0));
     await refreshBooks(order, { budgetMin: BUDGET, olOnlyMissing: true });
     await refreshEditionCovers(readData('books'), { budgetMin: 15 });
   }),

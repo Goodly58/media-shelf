@@ -1,8 +1,9 @@
 /* Unit tests for the refresh pipeline's matching and cleaning rules. No
    network: these are the pure functions that decide what gets written. */
 import fs from 'node:fs';
-import { slugify, broadGenres, articleMatches, classifyGame, bookGenre, shapeGrid, setCoverFiles, isVideoExtra, mergeCredits, firstOfRel, plainTitle, sameGame, oneEntryEach, onePerPage, rtPage } from '../scripts/refresh/merge.mjs';
-import { episodeTitle, castNames, character } from '../scripts/refresh/imdb.mjs';
+import { slugify, broadGenres, articleMatches, classifyGame, bookGenre, shapeGrid, setCoverFiles, isVideoExtra, mergeCredits, firstOfRel, plainTitle, sameGame, oneEntryEach, onePerPage, rtPage, tidy, volume, laterVolumes } from '../scripts/refresh/merge.mjs';
+import { episodeTitle, castNames, character, animeFilm } from '../scripts/refresh/imdb.mjs';
+import { loadAnime, isAnime, fromJapan, FIXED } from '../scripts/refresh/anime.mjs';
 import { tmdbFaces, facesFor } from '../scripts/refresh/castphotos.mjs';
 import { tmdbPoster } from '../scripts/refresh/posters.mjs';
 import { releaseInfo, releaseDue, service, primaryDay, VERSION } from '../scripts/refresh/releases.mjs';
@@ -197,6 +198,12 @@ ok('RT addresses: the underscore a last sign leaves, and the original name', gue
   ok('RT: a page two titles point to stays with the one it names, then the better known', rows.filter((r) => r.rtPath).map((r) => r.title + r.year).join() === 'Hit: The First Case2022,Mulholland Drive2001,Maharaja2024,Dragon Ball Z1996,Dragon Ball Z1989,Heat1995', rows.map((r) => r.title + ' ' + r.rtPath));
   ok('RT: and the other goes without its scores', [rows[0].rt, rows[0].rtN, rows[0].rta, rows[0].rtaN].every((v) => v === null) && rows[1].rt === 80);
 }
+{
+  // Real: the series and its original are two entries on IMDb, and RT's page is of both.
+  const both = [{ id: 'tt0249327', title: 'Yu-Gi-Oh!', year: 2000, votes: 26617, by: 'A', rta: 84, rtPath: 'tv/yu_gi_oh_duel_monsters' }, { id: 'tt0247902', title: 'Yu-Gi-Oh! Duel Monsters', alt: 'Yu-Gi-Oh!', year: 2000, votes: 4629, by: 'B', rta: 84, rtPath: 'tv/yu_gi_oh_duel_monsters' }];
+  onePerPage(both);
+  ok('RT: a title listed twice, once under its original name, keeps its page on both', both.every((r) => r.rta === 84), both);
+}
 ok('RT audience: none at all', audienceOf(card({ score: '' })).aud === null && audienceOf(null).aud === null);
 {
   // All real: whose page a Metacritic address is, by the IMDb id the page gives.
@@ -302,6 +309,10 @@ ok('a quiet week with nothing due is fine', run(['steam'], { 'steam-tags': entri
 ok('a site failing most requests is a problem', /rottentomatoes/.test(run(['rt'], { rt: {} }, {}, [], { 'www.rottentomatoes.com': { ok: 3, failed: 120 } }).problems.join()));
 ok('a few failed requests are not', run(['rt'], { rt: entries(100, 88) }, {}, [], { 'www.rottentomatoes.com': { ok: 900, failed: 12 } }).ok);
 ok('a sharp drop in answers is a problem', /Rotten Tomatoes/.test(run(['rt'], { rt: entries(100, 30) }).problems.join()));
+ok('RT pages with too few critics to score are not a problem, those with enough are', run(['rt'], { rt: Object.fromEntries([...Array(90)].map((_, i) => [i, { score: null, aud: null, n: i % 5, at: now }])) }).ok
+  && !run(['rt'], { rt: Object.fromEntries([...Array(90)].map((_, i) => [i, { score: null, aud: null, n: 30, at: now }])) }).ok);
+ok('titles Wikidata knows are answers with or without an article, unknown ones are not', run(['wikidata'], { wikidata: Object.fromEntries([...Array(90)].map((_, i) => [i, { genres: ['anime'], creators: [], at: now }])) }).ok
+  && !run(['wikidata'], { wikidata: Object.fromEntries([...Array(90)].map((_, i) => [i, { none: true, genres: [], creators: [], at: now }])) }).ok);
 ok('a small sample is not judged', run(['rt'], { rt: entries(10, 1) }).ok);
 ok('Metacritic games answering a fifth of the time is normal', run(['gamesmc'], { 'mc-games': entries(60, 12) }).ok);
 ok('a source whose step did not run is not judged', run(['rt'], { rt: entries(100, 88), 'steam-reviews': {} }).rows.every((r) => /Rotten Tomatoes/.test(r.label)));
@@ -419,6 +430,36 @@ ok('a video with no article and no critics is an extra, not a film', isVideoExtr
 ok('a video with a Wikipedia article is a film (DC animated)', !isVideoExtra('video', { wiki: 'Batman: The Dark Knight Returns (film)' }));
 ok('a video critics reviewed is a film', !isVideoExtra('video', { mc: 70 }) && !isVideoExtra('video', { rt: 88 }) && !isVideoExtra('video', { rtN: 3 }));
 ok('a film is a film, article or not', !isVideoExtra('movie', {}) && !isVideoExtra('tvMovie', {}));
+
+console.log('anime');
+const animeList = loadAnime({ kind: ['tt1', 'tt2'], japan: ['tt3', 'tt4'], east: ['tt4', 'tt5', 'tt6'] });
+const drawn = (id, kind = 'movies') => ({ id, kind, genres: ['Action', 'Animation'] });
+ok('what the list has is anime', isAnime(drawn('tt1'), animeList) && isAnime(drawn('tt3', 'shows'), animeList));
+ok('a live-action film is not, whatever the list or its categories say', !isAnime({ id: 'tt2', kind: 'movies', genres: ['Action'] }, animeList) && !isAnime({ id: 'tt9', kind: 'movies', genres: ['Action'] }, animeList, true));
+ok('a Chinese or Korean series is, a film is not', isAnime(drawn('tt5', 'shows'), animeList) && !isAnime(drawn('tt6'), animeList));
+ok('one made with Japan is, film or series', isAnime(drawn('tt4'), animeList));
+ok('where each is from: only what is not Chinese or Korean is taken to be Japanese', animeList.get('tt1') === 'japan' && animeList.get('tt4') === 'japan' && animeList.get('tt5') === 'series' && loadAnime({ kind: ['tt7'], east: ['tt7'] }).get('tt7') === 'east' && isAnime(drawn('tt7'), loadAnime({ kind: ['tt7'], east: ['tt7'] })));
+ok('one the list lacks is not, even if its categories say so (Castlevania)', !isAnime(drawn('tt9'), animeList, true));
+ok('no list yet: the categories decide', isAnime(drawn('tt9'), loadAnime({}), true) && !isAnime(drawn('tt1'), loadAnime({})));
+const [added] = Object.keys(FIXED.japan), [abroad] = Object.keys(FIXED.elsewhere), [barred] = Object.keys(FIXED.not);
+ok('the exceptions go before everything', isAnime({ id: added, kind: 'movies', genres: [] }, animeList) && isAnime(drawn(abroad), animeList) && !isAnime(drawn(barred), loadAnime({ kind: [barred] }), true));
+ok('the exceptions are IMDb ids, each on one side, each saying what it is', Object.values(FIXED).every((l) => Object.entries(l).every(([id, why]) => /^tt\d{7,}$/.test(id) && /\(\d{4}\)/.test(why))) && new Set(Object.values(FIXED).flatMap(Object.keys)).size === Object.values(FIXED).flatMap(Object.keys).length);
+ok('Japan is named only for what is Japanese', fromJapan('tt1', animeList) && fromJapan(added, animeList) && !fromJapan('tt5', animeList) && !fromJapan(abroad, animeList) && !fromJapan('tt9', animeList));
+ok('a special, or a short of 40 minutes, is a film', animeFilm('tvSpecial', NaN) && animeFilm('short', 41) && !animeFilm('short', 25) && !animeFilm('short', NaN) && !animeFilm('tvEpisode', 60));
+const many = Array.from({ length: 30 }, (_, i) => ({ genres: [], tags: ['Anime', ...(i < 5 ? Array.from({ length: 14 }, (_, j) => 'T' + j) : [])] }));
+tidy(many);
+ok('Anime stays on a title with more tags than are kept', many[0].tags.length === 12 && many[0].tags.includes('Anime') && many[9].tags.join() === 'Anime', many[0].tags);
+const few = [{ tags: ['Anime', 'Rare'] }];
+tidy(few);
+ok('and however few titles have it', few[0].tags.join() === 'Anime', few[0].tags);
+
+console.log('book volumes');
+ok('the volume a title names', volume('Naruto, Vol. 11: Impassioned Efforts') === 11 && volume('Bleach, Volume 02') === 2 && volume('Chainsaw Man, Vol. 1 (Chainsaw Man, #1)') === 1 && volume('Solanin (Solanin, #1-2)') === 1);
+const shelf = [{ title: 'Naruto, Vol. 11: Impassioned Efforts', author: 'Masashi Kishimoto' }, { title: 'Bleach, Volume 15', author: 'Tite Kubo' }, { title: 'Bleach, Vol. 1', author: 'Tite Kubo' }, { title: 'Saga, Volume 2', author: 'Brian K. Vaughan' }, { title: 'Saga', author: 'Someone Else' }];
+const instead = (title, author) => laterVolumes({ title, author }, shelf).map((r) => r.title).join();
+ok('a first volume takes the place of the later one a series was listed by', instead('Naruto, Vol. 1: Uzumaki Naruto', 'Masashi Kishimoto') === 'Naruto, Vol. 11: Impassioned Efforts' && instead('Saga Vol. 1', 'Brian K. Vaughan') === 'Saga, Volume 2');
+ok('but not of an earlier entry, nor does a later volume take any place', instead('Bleach, Vol. 1: Strawberry', 'Tite Kubo') === '' && instead('Naruto, Vol. 2', 'Masashi Kishimoto') === '' && instead('One Piece, Vol. 1', 'Eiichiro Oda') === '');
+ok('a book that names none', volume('The Way of Kings') === 0 && volume('Volga Blues') === 0 && volume('1984') === 0);
 
 console.log('kept covers');
 // Real files in covers/: a book's new cover that is not kept yet must not cost it the old one.

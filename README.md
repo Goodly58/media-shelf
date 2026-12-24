@@ -25,7 +25,7 @@ IMDb · Metacritic · Rotten Tomatoes · Steam · Goodreads
     <td width="50%" valign="top">
       <img src=".github/readme/films.webp" width="100%" alt="The Films shelf, sorted by top rated">
       <br><b>Ranked shelves</b>
-      <br>Every film and series with 10,000+ IMDb votes, books with 10,000+ Goodreads ratings, and PC games by Metacritic and Steam.
+      <br>Every film and series with 10,000+ IMDb votes, anime with 1,000+, books with 10,000+ Goodreads ratings, and PC games by Metacritic and Steam.
     </td>
     <td width="50%" valign="top">
       <img src=".github/readme/details.webp" width="100%" alt="The Dark Knight's details: IMDb, Metacritic and Rotten Tomatoes scores, and its awards">
@@ -57,6 +57,7 @@ IMDb · Metacritic · Rotten Tomatoes · Steam · Goodreads
 ### Also on board
 
 - **Filters that count.** Genres, themes, countries, years, length, awards, a minimum rating and a minimum number of votes, each showing how many titles it leaves.
+- **Anime your way.** Only anime, or none of it, on Films and Series. Books does the same for manga.
 - **Follow a person.** Tap anyone in the cast, or a director, for everything else they are in.
 - **From cinema to sofa.** A film in cinemas shows when it comes to digital, streaming and Blu-ray, and Filters lists what is in cinemas now.
 - **Your shelf, no account.** Save, hide or mark titles watched, or bring in your Letterboxd, IMDb or Goodreads history. It all stays in your browser.
