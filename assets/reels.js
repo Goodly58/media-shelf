@@ -1,6 +1,6 @@
-/* Shelf · trailer reels for films, series and games. A vertical feed of trailers that
+/* Shelf · trailer reels for films, series, anime and games. A vertical feed of trailers that
    follows the catalogue's own genres, themes, filters and order, loaded by catalog.js
-   when someone opens it. Films and series play YouTube trailers; games play Steam's own
+   when someone opens it. Films, series and anime play YouTube trailers; games play Steam's own
    videos (HLS streams) in a plain video element.
 
    YouTube's rules for embedded players shape the layout: nothing is drawn over a
@@ -73,14 +73,12 @@
   /* ------------------------------------------------------------ order */
   /* A weighted shuffle (each title draws random^(1/weight)): better-rated, better-known
      titles tend to come sooner, every change of genre or filter deals a new order, and
-     anything watched recently goes after everything that was not. Anime few have rated on IMDb
-     comes up less, so it does not take over the feed, unless anime is what was asked for. */
+     anything watched recently goes after everything that was not. */
   function shuffle(rows) {
-    var avg = C.avgTop(), recent = {}, all = C.state().anime === 'only';
+    var avg = C.avgTop(), recent = {};
     for (var i = 0; i < seen.length; i++) recent[seen[i]] = 1;
     return rows.map(function (r) {
       var w = Math.exp(Math.max(-2.5, Math.min(2.5, (r._top - avg) * 0.8)));
-      if (!all && r.votes < 1e4) w *= 0.25;
       return [Math.pow(Math.random(), 1 / w) - (recent[r.id] ? 2 : 0), r];
     }).sort(function (a, b) { return b[0] - a[0]; }).map(function (x) { return x[1]; });
   }
@@ -89,7 +87,7 @@
     var skip = !C.state().hidden, skipDone = C.state().done !== 'yes';
     // Titles none of whose videos play here are left out, once the backups say so.
     var rows = C.results().filter(function (r) {
-      return has(r) && !(skip && S.Hidden.has(kind, r.id)) && !(skipDone && S.Done.has(kind, r.id)) && (!backups || videos(r).length);
+      return has(r) && !(skip && S.Hidden.has(S.typeOf(kind, r), r.id)) && !(skipDone && S.Done.has(S.typeOf(kind, r), r.id)) && (!backups || videos(r).length);
     });
     var by = C.state().rsort;
     rows = by === 'shuffle' || !C.sorters[by] ? shuffle(rows) : rows.slice().sort(C.sorters[by]);
@@ -105,15 +103,15 @@
   /* ------------------------------------------------------------ markup */
   function runtime(m) { if (!m) return ''; var h = Math.floor(m / 60), r = m % 60; return h ? h + 'h' + (r ? ' ' + r + 'm' : '') : r + 'm'; }
   function sub(r) {
-    var b = [];
+    var b = [], is = S.typeOf(kind, r);
     // A film in cinemas (or new at home) says so first.
-    if (kind === 'movies' && S.relLabel(r)) b.push(S.relLabel(r));
+    if (S.relLabel(r)) b.push(S.relLabel(r));
     if (r.aw) b.push(S.awardLine(r));
     if (GAMES) b.push(r.year);
-    if (kind === 'shows') b.push(r.end && r.end !== r.year ? r.year + '–' + r.end : r.year);
+    if (is === 'shows') b.push(r.end && r.end !== r.year ? r.year + '–' + r.end : r.year);
     (r.genres || []).slice(0, 2).forEach(function (g) { b.push(g); });
-    if (kind === 'movies' && r.runtime) b.push(runtime(r.runtime));
-    if (kind === 'shows' && r.seasons) b.push(r.seasons + (r.seasons === 1 ? ' season' : ' seasons'));
+    if (is === 'movies' && r.runtime) b.push(runtime(r.runtime));
+    if (is === 'shows' && r.seasons) b.push(r.seasons + (r.seasons === 1 ? ' season' : ' seasons'));
     if (r.by) b.push(r.by.split(',')[0]);
     return b.filter(Boolean).map(esc).join(' · ');
   }
@@ -129,7 +127,7 @@
   function plural(n, one) { return S.compact(n) + ' ' + one + (n === 1 ? '' : 's'); }
   function scores(r) {
     // Its pages there are in the title's own file, which comes just before its slide does (paint).
-    var mc = r.mcSlug ? 'https://www.metacritic.com/' + { movies: 'movie', shows: 'tv', games: 'game' }[kind] + '/' + r.mcSlug + '/' : null;
+    var mc = r.mcSlug ? 'https://www.metacritic.com/' + { movies: 'movie', shows: 'tv', games: 'game' }[S.typeOf(kind, r)] + '/' + r.mcSlug + '/' : null;
     var users = mc && mc + 'user-reviews/';
     if (GAMES) return [
       group('Metacritic', [
@@ -140,6 +138,8 @@
     ].join('');
     var rt = r.rtPath ? 'https://www.rottentomatoes.com/' + r.rtPath : null;
     return [
+      group('MyAnimeList', [r.mal != null && score(r.malId ? 'https://myanimelist.net/anime/' + r.malId : null, r.mal.toFixed(2), plural(r.malN || 0, 'member'))]),
+      group('AniList', [r.al != null && score(r.alId ? 'https://anilist.co/anime/' + r.alId : null, r.al + '%', plural(r.alN || 0, 'user'))]),
       group('IMDb', [r.imdb != null && score('https://www.imdb.com/title/' + r.id + '/', r.imdb.toFixed(1), r.votes ? plural(r.votes, 'vote') : 'votes')]),
       group('Metacritic', [
         r.mc != null && score(mc, r.mc, r.mcN ? plural(r.mcN, 'critic') : 'critics'),
@@ -159,7 +159,7 @@
     var tags = (r.tags || []).slice(0, 4).map(function (t) {
       return '<button class="chip" type="button" data-tag="' + esc(t) + '" aria-pressed="' + (picked.indexOf(t) >= 0) + '">' + esc(t) + '</button>';
     }).join('');
-    var saved = S.Favs.has(kind, r.id), hid = S.Hidden.has(kind, r.id);
+    var saved = S.Favs.has(S.typeOf(kind, r), r.id), hid = S.Hidden.has(S.typeOf(kind, r), r.id);
     return '<section class="reel" data-i="' + i + '" aria-roledescription="trailer" aria-label="' + esc(r.title) + '">' +
       '<div class="reel-bg" data-bg="' + esc(S.imgUrl(kind, r) || '') + '"></div>' +
       '<div class="reel-in">' +
@@ -169,7 +169,7 @@
         (tags ? '<div class="reel-tags">' + tags + '</div>' : '') +
         '<div class="reel-act">' +
           '<button class="btn sm" type="button" data-reel-sound>' + soundLabel() + '</button>' +
-          '<button class="btn sm reel-fav' + (saved ? ' on' : '') + '" type="button" data-fav="' + esc(r.id) + '" aria-label="Save">' + icon('heart', 'sm') + '<span>Save</span></button>' +
+          '<button class="btn sm reel-fav' + (saved ? ' on' : '') + '" type="button" data-fav="' + esc(r.id) + '"' + S.savedAs(kind, r) + ' aria-label="Save">' + icon('heart', 'sm') + '<span>Save</span></button>' +
           '<button class="btn sm reel-hide" type="button" data-reel-hide aria-pressed="' + hid + '" title="Never show this one again">' + icon('eyeOff', 'sm') + '<span>' + (hid ? 'Hidden' : 'Hide') + '</span></button>' +
           '<button class="btn sm" type="button" data-reel-detail="' + esc(r.id) + '">' + icon('info', 'sm') + '<span>Details</span></button>' +
           '<button class="icon-btn reel-next" type="button" data-reel-next aria-label="Next trailer">' + icon('chevD') + '</button>' +
@@ -182,8 +182,8 @@
     var cur = C.state().rsort;
     return '<div class="reels-bar">' +
       '<button class="icon-btn" type="button" data-reels-close aria-label="Close trailers">' + icon('x') + '</button>' +
-      '<nav class="reels-kinds" aria-label="Trailers">' + ['movies', 'shows', 'games'].map(function (k) {
-        return '<a href="' + S.KINDS[k].page + '?view=trailers"' + (k === kind ? ' aria-current="page"' : '') + '>' + S.KINDS[k].label + '</a>';
+      '<nav class="reels-kinds" aria-label="Trailers">' + ['movies', 'shows', 'anime', 'games'].map(function (k) {
+        return '<a href="' + S.KINDS[k].page + '?view=trailers"' + (k === kind ? ' aria-current="page"' : '') + ' title="' + S.KINDS[k].label + '">' + icon(k, 'sm') + '<span>' + S.KINDS[k].label + '</span></a>';
       }).join('') + '</nav>' +
       '<select class="select" id="reelsSort" aria-label="Order">' + sorts.map(function (s) {
         return '<option value="' + s[0] + '"' + (s[0] === cur ? ' selected' : '') + '>' + s[1] + '</option>';
@@ -456,7 +456,7 @@
   function hideAt(i) {
     var r = list[i];
     if (!r) return;
-    var on = !S.Hidden.has(kind, r.id);
+    var on = !S.Hidden.has(S.typeOf(kind, r), r.id);
     C.setHidden(r.id, on);
     if (!on) return;
     S.toast('Hidden', { host: dlg, action: ['Undo', function () {
@@ -552,6 +552,9 @@
     if (!dlg) build();
     document.documentElement.classList.add('reels-open');
     if (!dlg.open) { dlg.showModal(); dlg.focus(); }
+    // Where the tabs do not all fit, the row starts at the one this feed is on.
+    var tabs = dlg.querySelector('.reels-kinds'), here = tabs.querySelector('[aria-current]');
+    if (here && tabs.scrollWidth > tabs.clientWidth) tabs.scrollLeft += here.getBoundingClientRect().right - tabs.getBoundingClientRect().right + 3;
     // A game's videos are in the backups file, so it comes at once (with the player, where needed);
     // for films and series, once the first trailer has had the connection to itself.
     if (GAMES) { loadBackups(); if (!nativeHls) loadHls().catch(function () {}); }
@@ -578,7 +581,7 @@
     // A title was hidden or brought back (here or from its details).
     sync: function (id) {
       if (!dlg || !dlg.open) return;
-      for (var i = 0; i < rendered; i++) if (list[i].id === id) mark(i, S.Hidden.has(kind, id));
+      for (var i = 0; i < rendered; i++) if (list[i].id === id) mark(i, S.Hidden.has(S.typeOf(kind, list[i]), id));
     },
   };
 })();

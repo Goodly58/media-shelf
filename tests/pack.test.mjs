@@ -3,7 +3,9 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
 
-const { pack, shelfFiles, signature } = createRequire(import.meta.url)('../scripts/pack.js');
+const require = createRequire(import.meta.url);
+const { pack, shelfFiles, signature } = require('../scripts/pack.js');
+const { SHELVES, shelve, ofShelf } = require('../scripts/shelves.js');
 const inert = () => {};
 const ctx = {
   document: { addEventListener: inert, querySelector: () => null, documentElement: { getAttribute: inert, setAttribute: inert }, body: { getAttribute: () => null } },
@@ -11,7 +13,7 @@ const ctx = {
 };
 ctx.window = ctx;
 vm.runInNewContext(fs.readFileSync(new URL('../assets/app.js', import.meta.url), 'utf8'), ctx);
-const { unpack } = ctx.Shelf;
+const { unpack, typeOf, fanTop, KINDS, INDEXED } = ctx.Shelf;
 
 let passed = 0, failed = 0;
 const ok = (name, cond, got) => { if (cond) passed++; else { failed++; console.log('FAIL ' + name + (got === undefined ? '' : ' : ' + JSON.stringify(got))); } };
@@ -47,6 +49,28 @@ ok('a title\'s own file has the rest', JSON.stringify(titles.tt0111161) === '{"r
 ok('cast by name, for search', JSON.stringify(plain(unpack(plain(files['list/movies-cast'])))[0]) === '{"cast":["Tim","Bob"]}');
 ok('a file for another list is left out rather than put on the wrong titles', !unpack(plain(files['list/movies']), { ...plain(files['list/movies-now']), s: 'other' })[1].rel);
 ok('a list is known by its titles and their order', signature(films) !== signature(films.slice().reverse()) && signature(films) === signature(films.map((f) => ({ ...f, votes: 1 }))));
+
+console.log('anime and manga, apart');
+const data = {
+  games: [{ id: 'g' }],
+  books: [{ id: 'novel', genres: ['Fantasy', 'Graphic Novels'] }, { id: 'one-piece', genres: ['Manga & Comics', 'Fantasy', 'Graphic Novels'] }, { id: 'slam-dunk', genres: ['Manga & Comics'], tags: ['Teen'] }, { id: 'bare' }],
+  movies: [{ id: 'tt1', votes: 90, genres: ['Animation', 'Family'] }, { id: 'tt2', votes: 80, genres: ['Animation', 'Drama'], tags: ['Dragons', 'Anime'], rel: { c: 'JP' } }],
+  shows: [{ id: 'tt3', votes: 99, tags: ['Anime'], genres: ['Animation'], eps: 12 }, { id: 'tt4', votes: 9, genres: ['Drama'] }],
+};
+const before = JSON.stringify(data), shelf = shelve(data), idsOf = (k) => shelf[k].map((r) => r.id).join();
+ok('every shelf is there, in order', Object.keys(shelf).join() === SHELVES.join() && SHELVES.join() === Object.keys(KINDS).join());
+ok('each title stands on one shelf', idsOf('games') === 'g' && idsOf('books') === 'novel,bare' && idsOf('manga') === 'one-piece,slam-dunk' && idsOf('movies') === 'tt1' && idsOf('shows') === 'tt4' && idsOf('anime') === 'tt3,tt2', shelf);
+ok('what goes without saying on a shelf is left out there, and only there', JSON.stringify(shelf.anime) === '[{"id":"tt3","votes":99,"eps":12},{"id":"tt2","votes":80,"genres":["Drama"],"tags":["Dragons"],"rel":{"c":"JP"},"film":1}]' && JSON.stringify(shelf.manga) === '[{"id":"one-piece","genres":["Fantasy"]},{"id":"slam-dunk","tags":["Teen"]}]' && shelf.movies[0].genres[0] === 'Animation' && shelf.books[0].genres[1] === 'Graphic Novels', shelf);
+ok('the catalogues are left as they were', JSON.stringify(data) === before);
+ok('a title is still a film, a series or a book, wherever it stands', typeOf('anime', shelf.anime[0]) === 'shows' && typeOf('anime', shelf.anime[1]) === 'movies' && typeOf('manga', shelf.manga[0]) === 'books' && typeOf('shows', {}) === 'shows');
+ok('cast and trailers go with their titles', JSON.stringify(ofShelf('anime', shelf.anime, { movies: { tt1: 'a', tt2: 'b' }, shows: { tt3: 'c', tt4: 'd' } })) === '{"tt3":"c","tt2":"b"}' && JSON.stringify(ofShelf('movies', shelf.movies, { movies: { tt1: 'a', tt2: 'b' }, shows: null })) === '{"tt1":"a"}' && JSON.stringify(ofShelf('anime', shelf.anime, {})) === '{}');
+{
+  const { files: f } = shelfFiles('anime', shelf.anime);
+  ok('anime\'s daily file has release dates and episode counts', JSON.stringify(plain(unpack(plain(f['list/anime']), plain(f['list/anime-now'])))) === JSON.stringify([{ id: 'tt3', votes: 99, eps: 12 }, { id: 'tt2', votes: 80, genres: ['Drama'], tags: ['Dragons'], film: 1, rel: { c: 'JP' } }]) && !f['list/anime'].c.eps, plain(unpack(plain(f['list/anime']), plain(f['list/anime-now']))));
+}
+ok('the search box numbers the shelves as it always has, with the new ones after', INDEXED.join() === 'games,books,movies,shows,manga,anime' && INDEXED.slice().sort().join() === SHELVES.slice().sort().join());
+ok('anime and manga rank by MyAnimeList, and between equals by how many have them', fanTop({ mal: 9.1, malN: 5 }) > fanTop({ mal: 9.09, malN: 5e6 }) && fanTop({ mal: 8, malN: 9e5 }) > fanTop({ mal: 8, malN: 9e4 }));
+ok('one MyAnimeList does not have goes where its other rating puts it', fanTop({ imdb: 8.4, votes: 4e4 }) > fanTop({ mal: 7.9, malN: 1 }) && fanTop({ imdb: 8.4, votes: 4e4 }) < fanTop({ mal: 8.5, malN: 1 }) && fanTop({ imdb: 9.8, votes: 120 }) < fanTop({ mal: 7.6 }) && fanTop({ rating: 4.4, ratings: 2e4 }) > fanTop({ mal: 8.1 }) && fanTop({}) === -1, [fanTop({ imdb: 8.4, votes: 4e4 }), fanTop({ imdb: 9.8, votes: 120 }), fanTop({ rating: 4.4, ratings: 2e4 })]);
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

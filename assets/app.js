@@ -18,6 +18,8 @@
     link: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
     games: '<rect x="2" y="6" width="20" height="12" rx="4"/><path d="M6 12h4M8 10v4M15 13h.01M18 11h.01"/>',
     books: '<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>',
+    manga: '<path d="M12 7v14M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>',
+    anime: '<path d="M9.4 8.8A3.7 3.7 0 1 1 14.6 8.8A3.7 3.7 0 1 1 16.3 13.8A3.7 3.7 0 1 1 12 16.9A3.7 3.7 0 1 1 7.7 13.8A3.7 3.7 0 1 1 9.4 8.8Z"/><circle cx="12" cy="12.4" r="1.4"/>',
     movies: '<rect x="2" y="2" width="20" height="20" rx="2.2"/><path d="M7 2v20M17 2v20M2 12h20M2 7h5M2 17h5M17 17h5M17 7h5"/>',
     shows: '<rect x="2" y="7" width="20" height="15" rx="2"/><path d="m17 2-5 5-5-5"/>',
     logo: '<path d="M4 4h4v16H4zM10 4h4v16h-4zM16.5 4.6l3.8 1-4 15.4-3.8-1z"/>',
@@ -42,9 +44,14 @@
   var KINDS = {
     games: { label: 'Games', one: 'game', many: 'games', page: 'games.html' },
     books: { label: 'Books', one: 'book', many: 'books', page: 'books.html' },
+    manga: { label: 'Manga', one: 'manga', many: 'manga', page: 'manga.html' },
     movies: { label: 'Films', one: 'film', many: 'films', page: 'movies.html' },
     shows: { label: 'Series', one: 'series', many: 'series', page: 'shows.html' },
+    anime: { label: 'Anime', one: 'anime', many: 'anime', page: 'anime.html' },
   };
+  /* What a title is, whichever shelf it stands on: anime is films (film: 1) and series, manga is
+     books. Saved, hidden and finished titles are kept under this. */
+  function typeOf(kind, r) { return kind === 'manga' ? 'books' : kind === 'anime' ? (r.film ? 'movies' : 'shows') : kind; }
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -92,22 +99,30 @@
   }
   /* A shelf's titles: its list, with what the daily refresh keeps (release dates, episode counts). */
   function shelfRows(kind) {
-    var daily = kind === 'movies' || kind === 'shows' ? getFile('list/' + kind + '-now').catch(function () { return null; }) : null;
+    var daily = kind === 'movies' || kind === 'shows' || kind === 'anime' ? getFile('list/' + kind + '-now').catch(function () { return null; }) : null;
     return Promise.all([getFile('list/' + kind), daily]).then(function (x) { return unpack(x[0], x[1]); });
+  }
+  /* Every film, series, book or game, with the shelf it is on as r._on: an export from Letterboxd
+     or Goodreads makes nothing of anime and manga being apart here. */
+  var ALSO = { movies: 'anime', shows: 'anime', books: 'manga' };
+  function everyRow(kind) {
+    return Promise.all([kind].concat(ALSO[kind] || []).map(function (k) {
+      return shelfRows(k).then(function (rows) { return rows.filter(function (r) { r._on = k; return typeOf(k, r) === kind; }); });
+    })).then(function (l) { return [].concat.apply([], l); });
   }
 
   /* ------------------------------------------------------------- images */
   var STEAM = 'https://cdn.cloudflare.steamstatic.com/steam/apps/';
   var OL_COVER = 'https://covers.openlibrary.org/b/id/';
   // Where to look if a kept cover is missing (it is on its way): Open Library's own copy.
-  function imgFallback(kind, r) { return kind === 'books' && r.cv && r.cover ? OL_COVER + r.cover + '-M.jpg' : ''; }
+  function imgFallback(kind, r) { return typeOf(kind, r) === 'books' && r.cv && r.cover ? OL_COVER + r.cover + '-M.jpg' : ''; }
   // A poster file on Wikipedia, as opposed to one of its thumbnails.
   var WIKI_FILE = /^(https:\/\/upload\.wikimedia\.org\/wikipedia\/(?:en|commons))\/(\w\/\w\w)\/([^/]+\.jpe?g)$/i;
   function imgUrl(kind, r) {
     if (kind === 'games' && r.img) return r.img;
     if (kind === 'games' && r.steamId) return STEAM + r.steamId + '/library_600x900.jpg';
     // Book covers are kept with the site; Open Library's own address stands in until one is.
-    if (kind === 'books') return r.cv ? 'covers/' + r.cv + '.webp' : r.cover ? OL_COVER + r.cover + '-M.jpg' : null;
+    if (typeOf(kind, r) === 'books') return r.cv ? 'covers/' + r.cv + '.webp' : r.cover ? OL_COVER + r.cover + '-M.jpg' : null;
     if (!r.img) return null;
     // Wikipedia's 250px thumbnail is the same poster re-encoded, often a fifth of the bytes.
     // PNG thumbnails stay PNG and come out no smaller, so those are left alone.
@@ -119,6 +134,17 @@
 
   /* ------------------------------------------------------------- scores */
   function tone(v100) { return v100 == null ? '' : v100 >= 75 ? 'good' : v100 >= 50 ? 'mid' : 'bad'; }
+
+  /* Bayesian average: a 9.0 from 12k votes should not outrank an 8.8 from 1M. Nor should few votes lift a 4.5 towards the average. */
+  function weighted(v, n, m, c) { return v == null ? -1 : Math.min(v, (n / (n + m)) * v + (m / (n + m)) * c); }
+  /* What anime and manga are ranked by: MyAnimeList's score, which already weighs in how many gave
+     it (between equals, the one more people have on their lists). The few titles it does not have
+     go where their IMDb or Goodreads rating puts them, by the titles rated on both (December 2026). */
+  function fanTop(r) {
+    if (r.mal != null) return r.mal + Math.min(r.malN || 0, 9e6) / 1e9;
+    if (r.imdb != null) return 7.35 + 0.78 * (weighted(r.imdb, r.votes || 0, 15000, 7.05) - 7.05);
+    return r.rating != null ? 7.9 + 1.6 * (weighted(r.rating, r.ratings || 0, 4000, 4.1) - 4.1) : -1;
+  }
 
   /* AniList's own colours: green from 75, orange from 60. */
   function alTone(v) { return v >= 75 ? 'good' : v >= 60 ? 'mid' : 'bad'; }
@@ -269,6 +295,8 @@
     movies: ['Watched', 'Mark watched', 'Not watched'], shows: ['Watched', 'Mark watched', 'Not watched'],
     books: ['Read', 'Mark read', 'Not read'], games: ['Played', 'Mark played', 'Not played'],
   };
+  DONE.anime = DONE.shows;
+  DONE.manga = DONE.books;
 
   /* -------------------------------------------------------------- cards */
   function coverHTML(kind, r, opts) {
@@ -289,12 +317,14 @@
     }
     if (opts.badge) html += opts.badge;
     if (opts.fav) {
-      var on = Favs.has(kind, r.id);
-      html += '<span class="fav' + (on ? ' on' : '') + '" aria-hidden="true" data-fav="' + esc(r.id) + '">' + icon('heart') + '</span>';
-      if (Done.has(kind, r.id)) html += doneTick(kind);
+      var on = Favs.has(typeOf(kind, r), r.id);
+      html += '<span class="fav' + (on ? ' on' : '') + '" aria-hidden="true" data-fav="' + esc(r.id) + '"' + savedAs(kind, r) + '>' + icon('heart') + '</span>';
+      if (Done.has(typeOf(kind, r), r.id)) html += doneTick(kind);
     }
     return html + '</span>';
   }
+  // Where a title's heart and tick are kept, for a card on a shelf of more than one type (typeOf).
+  function savedAs(kind, r) { var as = typeOf(kind, r); return as === kind ? '' : ' data-as="' + as + '"'; }
   function doneTick(kind) { return '<span class="done">' + icon('check') + '<span class="sr">' + DONE[kind][0] + '</span></span>'; }
 
   function cardHTML(kind, r, opts) {
@@ -357,16 +387,17 @@
 
   /* ------------------------------------------------------------- search */
   var index = null, indexing = null;
+  // The shelves as the index numbers them (scripts/build.js): new ones go at the end.
+  var INDEXED = ['games', 'books', 'movies', 'shows', 'manga', 'anime'];
   function fold(s) {
     return String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim();
   }
   function loadIndex() {
     if (index) return Promise.resolve(index);
     if (!indexing) {
-      indexing = getFile('list/search').then(function (p) {
-        var kinds = Object.keys(KINDS);
+      indexing = getFile('list/titles').then(function (p) {
         index = unpack(p).map(function (x) {
-          return { kind: kinds[x.kind], id: x.id, title: x.title, year: x.year, score: x.score, sub: x.sub || '', f: fold(x.title), fs: fold(x.sub || '') };
+          return { kind: INDEXED[x.kind], id: x.id, title: x.title, year: x.year, score: x.score, sub: x.sub || '', f: fold(x.title), fs: fold(x.sub || '') };
         });
         return index;
       });
@@ -397,7 +428,7 @@
     pal.className = 'palette';
     pal.setAttribute('aria-label', 'Search');
     pal.innerHTML = '<div class="sheet"><div class="field">' + icon('search') +
-      '<input type="search" placeholder="Search games, books, films and series" autocomplete="off" spellcheck="false" aria-label="Search everything"></div>' +
+      '<input type="search" placeholder="Search any title" autocomplete="off" spellcheck="false" aria-label="Search everything"></div>' +
       '<div class="p-list" role="listbox"></div></div>';
     document.body.appendChild(pal);
     palInput = pal.querySelector('input');
@@ -422,7 +453,8 @@
   }
   function scoreText(it) {
     if (it.score == null) return '';
-    if (it.kind === 'books') return '★ ' + it.score.toFixed(2);
+    if (typeof it.score === 'string') return '★ ' + it.score;
+    if (it.kind === 'books' || it.kind === 'manga' || it.kind === 'anime') return '★ ' + it.score.toFixed(2);
     if (it.kind === 'movies' || it.kind === 'shows') return '★ ' + it.score.toFixed(1);
     return String(it.score);
   }
@@ -499,6 +531,26 @@
     document.body.classList.remove('at-hero');
   }
 
+  /* ------------------------------------------------------------ narrow bar */
+  // Where the bar's shelves do not all fit, their row starts at the one the page is on.
+  var links = document.querySelector('.nav-links'), here = links && links.querySelector('[aria-current]');
+  if (here && links.scrollWidth > links.clientWidth) {
+    var box = links.getBoundingClientRect(), at = here.getBoundingClientRect();
+    links.scrollLeft += at.left + at.width / 2 - box.left - box.width / 2;
+  }
+  /* A row that scrolls sideways fades out at an end with more beyond it. */
+  function edgeFade(row) {
+    var fade = function () {
+      var l = row.scrollLeft > 4, r = row.scrollLeft + row.clientWidth < row.scrollWidth - 4;
+      row.setAttribute('data-fade', (l ? 'l' : '') + (r ? 'r' : ''));
+    };
+    row.addEventListener('scroll', fade, { passive: true });
+    window.addEventListener('resize', fade);
+    fade();
+    return fade;
+  }
+  if (links) edgeFade(links);
+
   /* ------------------------------------------------------ service worker */
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     window.addEventListener('load', function () {
@@ -509,11 +561,12 @@
 
   var S = window.Shelf || (window.Shelf = {});
   var api = {
-    icon: icon, esc: esc, compact: compact, KINDS: KINDS, METRICS: METRICS, tone: tone, alTone: alTone,
-    imgUrl: imgUrl, imgFallback: imgFallback, coverHTML: coverHTML, cardHTML: cardHTML,
+    icon: icon, esc: esc, compact: compact, KINDS: KINDS, INDEXED: INDEXED, typeOf: typeOf, METRICS: METRICS, tone: tone, alTone: alTone,
+    weighted: weighted, fanTop: fanTop, edgeFade: edgeFade,
+    imgUrl: imgUrl, imgFallback: imgFallback, coverHTML: coverHTML, cardHTML: cardHTML, savedAs: savedAs,
     AWARD_NAMES: AWARD_NAMES, awardKeys: awardKeys, awardLine: awardLine,
     isoToday: isoToday, relState: relState, relDate: relDate, relUntil: relUntil, relLabel: relLabel,
-    fileUrl: fileUrl, getFile: getFile, unpack: unpack, shelfRows: shelfRows,
+    fileUrl: fileUrl, getFile: getFile, unpack: unpack, shelfRows: shelfRows, everyRow: everyRow,
     Favs: Favs, Hidden: Hidden, Done: Done, DONE: DONE, doneTick: doneTick, toast: toast, openSearch: openSearch, fold: fold, warmTrailers: warmTrailers,
   };
   for (var k in api) S[k] = api[k];

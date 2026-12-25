@@ -17,7 +17,7 @@ const crypto = require('crypto');
 /** What only a title's details show. */
 const DETAIL = ['rtPath', 'mcSlug', 'malId', 'alId', 'wiki', 'blurb', 'ignUrl'];
 /** What the daily refresh changes: a film's release dates, how many episodes a series has. */
-const DAILY = { movies: ['rel'], shows: ['seasons', 'eps'] };
+const DAILY = { movies: ['rel'], shows: ['seasons', 'eps'], anime: ['rel', 'seasons', 'eps'] };
 /** Kept in data/, but nothing on the site shows it. */
 const UNUSED = ['free', 'lent'];
 // Lists of words, written as numbers that point into the shelf's own list of those words.

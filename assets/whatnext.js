@@ -17,7 +17,7 @@
 
   function load(kind) {
     if (cache[kind]) return Promise.resolve(cache[kind]);
-    return S.shelfRows(kind).then(function (rows) {
+    return S.everyRow(kind).then(function (rows) {
       cache[kind] = rows.map(function (r) {
         var score = kind === 'books' ? null
           : kind === 'games' ? (r.mc != null ? r.mc : r.steam != null ? r.steam : null)
@@ -60,13 +60,13 @@
       none.hidden = true;
       $('#results').innerHTML = out.rows.slice(0, 120).map(function (r, i) {
         var e = r.entry && r.entry.row;
-        var href = e ? S.KINDS[kind].page + '#' + encodeURIComponent(e.id) : null;
+        var href = e ? S.KINDS[e._on].page + '#' + encodeURIComponent(e.id) : null;
         var meta = [r.year, r.creator, r.genre, fmtMins(r.minutes)].filter(Boolean).map(esc).join(' · ');
         var score = r.score == null ? '' : '<span class="badge ' + S.tone(r.score) + '">' + r.score + '</span>';
         var basis = r.basis === 'community' ? 'from your list' : r.basis === 'none' ? 'unrated' : '';
         return '<li class="bl-row">' +
           '<span class="bl-rank">' + (i + 1) + '</span>' +
-          (e ? '<a class="bl-cov" href="' + href + '">' + S.coverHTML(kind, e) + '</a>' : '<span class="bl-cov"><span class="cover" style="--k:var(--k-' + kind + ')"><span class="ph"><b>' + esc(r.title) + '</b></span></span></span>') +
+          (e ? '<a class="bl-cov" href="' + href + '">' + S.coverHTML(e._on, e) + '</a>' : '<span class="bl-cov"><span class="cover" style="--k:var(--k-' + kind + ')"><span class="ph"><b>' + esc(r.title) + '</b></span></span></span>') +
           '<span class="bl-body">' +
             (href ? '<a class="bl-t" href="' + href + '">' + esc(r.title) + '</a>' : '<span class="bl-t">' + esc(r.title) + '</span>') +
             '<span class="bl-m">' + meta + (basis ? ' · <i>' + basis + '</i>' : '') + '</span>' +

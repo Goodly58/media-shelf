@@ -36,8 +36,10 @@
   --font: 'Inter', 'Inter fallback', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --k-games: #34d399;
   --k-books: #fbbf24;
+  --k-manga: #e879f9;
   --k-movies: #fb7185;
   --k-shows: #818cf8;
+  --k-anime: #22d3ee;
   color-scheme: dark;
 }
 
@@ -56,8 +58,10 @@
   --shadow-sm: 0 3px 10px rgba(16, 24, 40, .08);
   --k-games: #059669;
   --k-books: #d97706;
+  --k-manga: #c026d3;
   --k-movies: #e11d48;
   --k-shows: #4f46e5;
+  --k-anime: #0e7490;
   color-scheme: light;
 }
 
@@ -123,13 +127,13 @@ h1, h2, h3 { margin: 0; line-height: 1.15; letter-spacing: -.02em; }
 :root[data-theme="light"] .theme-dark { display: block; }
 :root[data-theme="light"] .theme-light { display: none; }
 
-@media (max-width: 900px) {
-  .nav-in { height: auto; flex-wrap: wrap; padding: 10px 0 0; gap: 10px; }
-  .nav-links { order: 3; width: 100%; overflow-x: auto; scrollbar-width: none; padding-bottom: 8px; margin: 0 calc(var(--gut) * -1); padding-left: var(--gut); padding-right: var(--gut); }
+@media (max-width: 1040px) {
+  .nav-in { height: auto; flex-wrap: wrap; padding-top: 10px; gap: 10px; }
+  .nav-links { order: 3; width: calc(100% + 2 * var(--gut)); overflow-x: auto; scrollbar-width: none; padding-bottom: 8px; margin: 0 calc(var(--gut) * -1); padding-left: var(--gut); padding-right: var(--gut); }
   .nav-links::-webkit-scrollbar { display: none; }
 }
 /* Below this the bar has no room for the search box's label: its icon stands in. */
-@media (max-width: 1100px) {
+@media (max-width: 1225px) {
   .search-btn { min-width: 0; width: 38px; padding: 0; justify-content: center; }
   .search-btn span, .search-btn kbd { display: none; }
 }
@@ -188,9 +192,9 @@ h1, h2, h3 { margin: 0; line-height: 1.15; letter-spacing: -.02em; }
 .chipbar { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
 .chipbar .chips { flex: 1; min-width: 0; }
 .chipbar .more { margin-top: 2px; }
-.chips[data-fade="r"] { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 44px), transparent); }
-.chips[data-fade="l"] { -webkit-mask-image: linear-gradient(90deg, transparent, #000 44px); mask-image: linear-gradient(90deg, transparent, #000 44px); }
-.chips[data-fade="lr"] { -webkit-mask-image: linear-gradient(90deg, transparent, #000 44px, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(90deg, transparent, #000 44px, #000 calc(100% - 44px), transparent); }
+.chips[data-fade="r"], .nav-links[data-fade="r"] { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 44px), transparent); }
+.chips[data-fade="l"], .nav-links[data-fade="l"] { -webkit-mask-image: linear-gradient(90deg, transparent, #000 44px); mask-image: linear-gradient(90deg, transparent, #000 44px); }
+.chips[data-fade="lr"], .nav-links[data-fade="lr"] { -webkit-mask-image: linear-gradient(90deg, transparent, #000 44px, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(90deg, transparent, #000 44px, #000 calc(100% - 44px), transparent); }
 
 .pill { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 6px 0 11px; border-radius: 999px; background: var(--card-2); font-size: 13px; font-weight: 550; border: 0; }
 .pill .i { width: 14px; height: 14px; color: var(--mut); }
@@ -245,7 +249,7 @@ h1, h2, h3 { margin: 0; line-height: 1.15; letter-spacing: -.02em; }
 
 /* --------------------------------------------------------------- catalogue */
 .cat-head { padding: 28px 0 8px; display: flex; flex-direction: column; gap: 16px; }
-.cat-title { display: flex; align-items: baseline; gap: 12px; }
+.cat-title { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 20px; }
 .cat-title h1 { font-size: clamp(28px, 4vw, 40px); font-weight: 800; letter-spacing: -.035em; }
 .cat-title h1::before { content: ''; display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--k); margin-right: 12px; vertical-align: middle; position: relative; top: -4px; }
 .toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
@@ -344,6 +348,9 @@ a.score:hover { border-color: var(--mut-2); }
 .toggle2 button { height: 32px; padding: 0 14px; border: 0; border-radius: 999px; background: none; color: var(--mut); font-weight: 600; font-size: 13px; }
 .toggle2 button:hover { color: var(--text); }
 .toggle2 button[aria-pressed="true"] { background: var(--text); color: var(--bg); }
+@media (max-width: 520px) { #types button { padding: 0 10px; } .cat-title { column-gap: 12px; } }
+.toggle2 small { margin-left: 6px; font-size: 11.5px; font-weight: 550; color: var(--mut-2); }
+.toggle2 [aria-pressed="true"] small { color: inherit; }
 .pk-sel { display: flex; flex-wrap: wrap; gap: 6px; }
 .pk-sel:empty { display: none; }
 .pk-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 16px 20px 22px; display: flex; flex-direction: column; gap: 18px; }
@@ -409,7 +416,7 @@ dialog.palette { margin: 9vh auto auto; }
 .kinds a:hover { border-color: var(--k); transform: translateY(-2px); }
 .kinds a .i { width: 17px; height: 17px; color: var(--k); }
 
-.shelves { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; padding: 40px 0 8px; }
+.shelves { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; padding: 40px 0 8px; }
 @media (max-width: 960px) { .shelves { grid-template-columns: repeat(2, 1fr); } }
 .shelf {
   position: relative; display: flex; flex-direction: column; justify-content: flex-end; height: 230px; padding: 20px; overflow: hidden; isolation: isolate;
@@ -515,6 +522,8 @@ dialog.reels::backdrop { background: #05060a; }
 .reels-kinds { display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; background: rgba(255, 255, 255, .08); }
 .reels-kinds a { padding: 6px 12px; border-radius: 999px; font-weight: 650; font-size: 13.5px; color: rgba(255, 255, 255, .72); }
 .reels-kinds a[aria-current] { background: #f3f5fa; color: #05060a; }
+.reels-kinds .i { display: none; }
+.reels-bar .icon-btn, .reels-bar .btn, .reels-bar .select { flex: none; }
 .reels-track { position: absolute; inset: 60px 0 0; overflow-y: auto; scroll-snap-type: y mandatory; overscroll-behavior: contain; scrollbar-width: none; }
 .reels-track::-webkit-scrollbar { display: none; }
 .reel { position: relative; height: 100%; scroll-snap-align: start; scroll-snap-stop: always; overflow: hidden; display: grid; place-items: center; }
@@ -544,16 +553,27 @@ dialog.reels::backdrop { background: #05060a; }
 .reels-empty p { color: rgba(255, 255, 255, .72); }
 @media (max-width: 560px) {
   .reels-bar { gap: 6px; }
-  .reels-bar .btn span:not(.count) { display: none; }
-  .reels-bar .btn { width: 36px; padding: 0; position: relative; }
-  .reels-bar .btn .count { position: absolute; top: -4px; right: -4px; }
-  .reels-bar .select { width: 104px; padding-right: 26px; background-position: right 9px center; }
-  .reels-kinds a { padding: 6px 10px; }
   /* Icons only, but the words stay for screen readers. */
   .reel-act .btn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .reel-act .btn { width: 40px; padding: 0; }
 }
 /* Phones turned sideways: the video comes first, the extras give way. */
+/* Where the bar is short of room its buttons are icons, and where the screen is short, the themes go. */
+@media (max-width: 780px) {
+  .reels-bar .btn span:not(.count) { display: none; }
+  .reels-bar .btn { width: 36px; padding: 0; position: relative; }
+  .reels-bar .btn .count { position: absolute; top: -4px; right: -4px; }
+}
+@media (max-width: 660px) {
+  .reels-bar .select { width: 86px; padding-right: 22px; background-position: right 7px center; }
+  /* The shelves as icons; the narrowest phones scroll them. */
+  .reels-kinds { min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .reels-kinds::-webkit-scrollbar { display: none; }
+  .reels-kinds a { flex: none; padding: 7px 8px; }
+  .reels-kinds .i { display: block; }
+  .reels-kinds span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+}
+@media (max-height: 620px) { .reel-tags { display: none; } }
 @media (max-height: 520px) {
   .reel-in { width: min(100%, max(356px, calc((100dvh - 190px) * 16 / 9 + 32px))); padding-top: 8px; gap: 8px; }
   .reel-scores, .reel-tags, .reel-sub { display: none; }
@@ -728,7 +748,7 @@ dialog.reels .toast { background: #f3f5fa; color: #05060a; }
    get around, so it stays, and the banner drops its own shelf buttons instead. */
 .nav [data-dup] { transition: opacity .25s ease, visibility .25s, color .15s, background .15s; }
 body.at-hero .nav [data-dup] { opacity: 0; visibility: hidden; }
-@media (max-width: 900px) {
+@media (max-width: 1040px) {
   body.at-hero .nav-links [data-dup] { opacity: 1; visibility: visible; }
   .kinds .kind-shelf { display: none; }
 }

@@ -16,7 +16,7 @@
 <meta property="og:image" content="{{site}}assets/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Shelf: games, books, films and series, ranked">
+<meta property="og:image:alt" content="Shelf: games, books, manga, films, series and anime, ranked">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#0a0c11">
 <link rel="icon" href="assets/icon-32.png" sizes="32x32" type="image/png">
@@ -32,7 +32,8 @@
 // Image handlers live here rather than in app.js so they cover images that settle before it runs.
 window.Shelf={
   // Open Library answers a missing cover with a 1x1 gif rather than a 404.
-  imgOn:function(e){if(e.naturalWidth<8){e.remove();return}e.classList.add('on')},
+  // A wide picture (a logo, a store banner) is shown whole rather than cropped to its middle.
+  imgOn:function(e){if(e.naturalWidth<8){e.remove();return}if(e.naturalWidth>e.naturalHeight*1.15)e.parentNode.classList.add('wide-art');e.classList.add('on')},
   // A kept cover not there yet falls back to its source, Steam portrait art to the store header,
   // a Wikipedia thumbnail to the original file.
   imgFail:function(e){var f=e.getAttribute('data-fb');if(f){e.removeAttribute('data-fb');e.src=f;return}
@@ -52,8 +53,10 @@ window.Shelf={
     <nav class="nav-links" aria-label="Sections">
       <a href="games.html" style="--k:var(--k-games)"{{cur:games}} data-dup>{{icon:games:sm}}Games</a>
       <a href="books.html" style="--k:var(--k-books)"{{cur:books}} data-dup>{{icon:books:sm}}Books</a>
+      <a href="manga.html" style="--k:var(--k-manga)"{{cur:manga}} data-dup>{{icon:manga:sm}}Manga</a>
       <a href="movies.html" style="--k:var(--k-movies)"{{cur:movies}} data-dup>{{icon:movies:sm}}Films</a>
       <a href="shows.html" style="--k:var(--k-shows)"{{cur:shows}} data-dup>{{icon:shows:sm}}Series</a>
+      <a href="anime.html" style="--k:var(--k-anime)"{{cur:anime}} data-dup>{{icon:anime:sm}}Anime</a>
       <a href="backlog.html" style="--k:var(--acc)"{{cur:backlog}} data-dup>{{icon:listOrdered:sm}}What next</a>
     </nav>
     <div class="nav-act">

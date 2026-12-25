@@ -4,9 +4,9 @@
 
 # Shelf
 
-**Games, books, films and series in one place, ranked by the people who score them.**
+**Games, books, manga, films, series and anime in one place, ranked by the people who score them.**
 
-IMDb · Metacritic · Rotten Tomatoes · Steam · Goodreads
+IMDb · Metacritic · Rotten Tomatoes · Steam · Goodreads · MyAnimeList
 
 <a href="https://goodly58.github.io/media-shelf/"><img src="https://img.shields.io/badge/Open%20Shelf-8b95ff?style=for-the-badge" alt="Open Shelf"></a>
 &nbsp;
@@ -42,7 +42,7 @@ IMDb · Metacritic · Rotten Tomatoes · Steam · Goodreads
     <td width="50%" valign="top">
       <img src=".github/readme/trailers.webp" width="100%" alt="The trailer feed playing Disco Elysium: The Final Cut">
       <br><b>Trailer feed</b>
-      <br>Full-screen trailers for films, series and games, filtered like the shelves.
+      <br>Full-screen trailers for films, series, anime and games, filtered like the shelves.
     </td>
   </tr>
 </table>
@@ -57,7 +57,7 @@ IMDb · Metacritic · Rotten Tomatoes · Steam · Goodreads
 ### Also on board
 
 - **Filters that count.** Genres, themes, countries, years, length, awards, a minimum rating and a minimum number of votes, each showing how many titles it leaves.
-- **Anime your way.** Only anime, or none of it, on Films and Series. Books does the same for manga.
+- **Anime and manga, by their own fans.** Each has a shelf of its own, ranked by MyAnimeList, with AniList's scores beside it.
 - **Follow a person.** Tap anyone in the cast, or a director, for everything else they are in.
 - **From cinema to sofa.** A film in cinemas shows when it comes to digital, streaming and Blu-ray, and Filters lists what is in cinemas now.
 - **Your shelf, no account.** Save, hide or mark titles watched, or bring in your Letterboxd, IMDb or Goodreads history. It all stays in your browser.
@@ -77,7 +77,7 @@ Every number is read from its source by `scripts/refresh/`. Nothing is typed in,
 | **IMDb** | Ratings and votes, genres, runtimes, directors, the cast and their parts, every episode's rating |
 | **Metacritic** | The critics' Metascore and the users' score, each with its count |
 | **Rotten Tomatoes** | The Tomatometer and the Popcornmeter |
-| **Steam** | Review scores and counts, tags, release dates, game trailers |
+| **Steam** | Review scores and counts, tags, release dates, covers and trailers of games |
 | **Goodreads** | Book ratings, shelves, first publication dates, new books from its genre lists |
 | **MyAnimeList · AniList** | Scores of anime and manga, and how many have them on their lists |
 | **Wikidata · Wikipedia** | Links between sites, awards, subgenres and themes, posters and summaries |
@@ -101,9 +101,9 @@ Every Monday a GitHub Action re-reads the sources, commits the new data and rede
 | Source | How |
 | --- | --- |
 | IMDb | The official datasets: titles, ratings, crew, principals (the billed cast, with parts) and episodes |
-| Metacritic | The backend metacritic.com itself uses, matched by Wikidata link or name, then checked against the IMDb id on each title's own page; users' scores with their counts from each title's stats |
+| Metacritic | The backend metacritic.com itself uses, matched by Wikidata link or name, then checked against the IMDb id on each title's own page; users' scores with their counts from each title's stats. Its covers stand in for games that are not on Steam |
 | Rotten Tomatoes | Each title's own page, at the address Wikidata records (or RT's own address where Wikidata has none), kept only if its cast, crew or release date are the title's |
-| Steam | The store's review summary from its browse API, 50 games a request, and each game's release date and videos (HLS streams, played by the trailer feed) |
+| Steam | Each game's page by name and year from the store's search, then the store's review summary from its browse API, 50 games a request, and each game's release date and videos (HLS streams, played by the trailer feed) |
 | Goodreads | Genre lists for new books, then each book's own page (rating, shelves, first publication date) by its Goodreads id or ISBN |
 | MyAnimeList | Its lists of anime and manga by popularity, 50 a page, and the page of a lesser-known entry; linked by Wikidata's ids, or by name with the year or the author. A series goes by its first season |
 | AniList | The API its own pages read, asked only for the titles listed here |

@@ -1,31 +1,48 @@
-/* Shelf · catalogue pages (games, books, films, series). */
+/* Shelf · catalogue pages (games, books, manga, films, series, anime). */
 (function () {
   'use strict';
   var S = window.Shelf, icon = S.icon, esc = S.esc;
   var kind = document.body.getAttribute('data-kind');
   var K = S.KINDS[kind];
   var THIS_YEAR = new Date().getFullYear();
-  // Shelves with a trailer feed (films, series, games), whose titles can also be hidden.
-  var TRAILERS = kind === 'movies' || kind === 'shows' || kind === 'games';
-  // Shelves whose titles have a billed cast (data/list/{kind}-cast.json), and whose people can be followed.
-  var CAST = kind === 'movies' || kind === 'shows';
-  // Shelves whose anime (books: manga) can be listed alone or left out: [name, the field and value that say so].
-  var ANIME = { movies: ['Anime', 'tags', 'Anime'], shows: ['Anime', 'tags', 'Anime'], books: ['Manga', 'genres', 'Manga & Comics'] }[kind];
-  // Their fans' own sites, to sort by while nothing else is listed (syncSorts).
-  var FAN_SORTS = ANIME ? [['mal', 'MyAnimeList'], ['al', 'AniList']] : [];
+  // Anime and manga had no shelves of their own until December 2026: an address that asks Films,
+  // Series or Books for them goes on to the new one. [new shelf, the field and value that asked, films or series]
+  var MOVED = { movies: ['anime', 'theme', 'Anime', 'films'], shows: ['anime', 'theme', 'Anime', 'series'], books: ['manga', 'genre', 'Manga & Comics'] }[kind];
+  if (MOVED && moveOn()) return;
+  // What a title is (films, series, books, games), whichever shelf it is on.
+  function typeOf(r) { return S.typeOf(kind, r); }
+  // Shelves with films, with series, and with either: those have a billed cast (data/list/{kind}-cast.json),
+  // and people who can be followed.
+  var FILMS = kind === 'movies' || kind === 'anime', SERIES = kind === 'shows' || kind === 'anime', CAST = FILMS || SERIES;
+  // Shelves with a trailer feed, whose titles can also be hidden.
+  var TRAILERS = CAST || kind === 'games';
   // Where a shelf's finished titles can be imported from (backlog.js reads each kind of export).
-  var IMPORT = { movies: 'Letterboxd or IMDb', shows: 'IMDb', books: 'Goodreads' };
+  var IMPORT = { movies: 'Letterboxd or IMDb', shows: 'IMDb', anime: 'Letterboxd or IMDb', books: 'Goodreads', manga: 'Goodreads' };
   var BUILD = (document.querySelector('meta[name="shelf-build"]') || {}).content || '';
 
-  /* Bayesian average: a 9.0 from 12k votes should not outrank an 8.8 from 1M. Nor should few votes lift a 4.5 towards the average. */
-  function weighted(v, n, m, c) { return v == null ? -1 : Math.min(v, (n / (n + m)) * v + (m / (n + m)) * c); }
+  function moveOn() {
+    var p = new URLSearchParams(location.search), words = function (k) { return (p.get(k) || '').split(/,(?! )/).filter(Boolean); };
+    if (p.get(MOVED[0]) !== 'only' && words(MOVED[1]).indexOf(MOVED[2]) < 0) return false;
+    // (The least score and votes asked for were on another scale.)
+    [MOVED[0], 'min', 'votes'].forEach(function (k) { p.delete(k); });
+    if (p.get('sort') === 'mal') p.delete('sort');
+    ['genre', 'theme'].forEach(function (k) {
+      var left = words(k).filter(function (w) { return ['Anime', 'Animation', 'Manga & Comics', 'Graphic Novels'].indexOf(w) < 0; });
+      if (left.length) p.set(k, left.join(',')); else p.delete(k);
+    });
+    if (MOVED[3]) p.set('type', MOVED[3]);
+    var qs = p.toString();
+    location.replace(S.KINDS[MOVED[0]].page + (qs ? '?' + qs : '') + location.hash);
+    return true;
+  }
+  var weighted = S.weighted;
   function runtime(m) { if (!m) return ''; var h = Math.floor(m / 60), r = m % 60; return h ? h + 'h' + (r ? ' ' + r + 'm' : '') : r + 'm'; }
-  function years(r) { return r.end && r.end !== r.year ? r.year + '–' + r.end : r.year ? r.year + (kind === 'shows' && !r.end && r.year >= THIS_YEAR - 3 ? '–' : '') : ''; }
+  function years(r) { return r.end && r.end !== r.year ? r.year + '–' + r.end : r.year ? r.year + (typeOf(r) === 'shows' && !r.end && r.year >= THIS_YEAR - 3 ? '–' : '') : ''; }
 
   var CONFIG = {
     movies: {
       sorts: [['top', 'Top rated'], ['popular', 'Most popular'], ['mc', 'Metacritic critics'], ['mcu', 'Metacritic users'], ['rt', 'Rotten Tomatoes critics'], ['rta', 'Rotten Tomatoes audience'], ['new', 'Newest'], ['old', 'Oldest'], ['az', 'A–Z']],
-      badge: { mc: 'mc', mcu: 'mcu', rt: 'rt', rta: 'rta', mal: 'mal', al: 'al' }, defBadge: 'imdb', avg: 'imdb',
+      badge: { mc: 'mc', mcu: 'mcu', rt: 'rt', rta: 'rta' }, defBadge: 'imdb', avg: 'imdb',
       min: { key: 'imdb', label: 'IMDb rating', max: 10, step: 0.5, fmt: function (v) { return '★ ' + v.toFixed(1); } },
       votes: { label: 'IMDb votes', unit: 'votes', steps: [1e4, 25e3, 5e4, 1e5, 25e4, 5e5, 1e6] },
       fields: function (r) { return [r.title, r.alt, r.by].join(' '); },
@@ -35,7 +52,7 @@
     },
     shows: {
       sorts: [['top', 'Top rated'], ['popular', 'Most popular'], ['mc', 'Metacritic critics'], ['mcu', 'Metacritic users'], ['rt', 'Rotten Tomatoes critics'], ['rta', 'Rotten Tomatoes audience'], ['new', 'Newest'], ['old', 'Oldest'], ['az', 'A–Z']],
-      badge: { mc: 'mc', mcu: 'mcu', rt: 'rt', rta: 'rta', mal: 'mal', al: 'al' }, defBadge: 'imdb', avg: 'imdb',
+      badge: { mc: 'mc', mcu: 'mcu', rt: 'rt', rta: 'rta' }, defBadge: 'imdb', avg: 'imdb',
       min: { key: 'imdb', label: 'IMDb rating', max: 10, step: 0.5, fmt: function (v) { return '★ ' + v.toFixed(1); } },
       votes: { label: 'IMDb votes', unit: 'votes', steps: [1e4, 25e3, 5e4, 1e5, 25e4, 5e5] },
       fields: function (r) { return [r.title, r.alt, r.by].join(' '); },
@@ -55,7 +72,7 @@
     },
     books: {
       sorts: [['top', 'Top rated'], ['popular', 'Most rated'], ['new', 'Newest'], ['old', 'Oldest'], ['az', 'A–Z'], ['author', 'Author']],
-      badge: { mal: 'mal', al: 'al' }, defBadge: 'rating', avg: 'rating',
+      badge: {}, defBadge: 'rating', avg: 'rating',
       min: { key: 'rating', label: 'Goodreads rating', max: 5, step: 0.25, fmt: function (v) { return '★ ' + v.toFixed(2); } },
       votes: { label: 'Goodreads ratings', unit: 'ratings', steps: [1e4, 25e3, 5e4, 1e5, 25e4, 5e5, 1e6] },
       fields: function (r) { return [r.title, r.author].join(' '); },
@@ -63,11 +80,32 @@
       top: function (r, c) { return weighted(r.rating, r.ratings || 0, 4000, c); },
       popular: function (r) { return r.ratings || 0; },
     },
+    // Anime and manga go by their own readers and viewers (MyAnimeList) rather than by IMDb or Goodreads.
+    anime: {
+      sorts: [['top', 'Top rated'], ['popular', 'Most popular'], ['al', 'AniList'], ['imdb', 'IMDb'], ['mc', 'Metacritic critics'], ['mcu', 'Metacritic users'], ['rt', 'Rotten Tomatoes critics'], ['rta', 'Rotten Tomatoes audience'], ['new', 'Newest'], ['old', 'Oldest'], ['az', 'A–Z']],
+      badge: { al: 'al', imdb: 'imdb', mc: 'mc', mcu: 'mcu', rt: 'rt', rta: 'rta' }, defBadge: 'mal', avg: 'mal',
+      min: { key: 'mal', label: 'MyAnimeList score', max: 10, step: 0.5, fmt: function (v) { return '★ ' + v.toFixed(1); } },
+      votes: { label: 'MyAnimeList members', unit: 'members', steps: [5e4, 1e5, 25e4, 5e5, 1e6, 2e6] },
+      fields: function (r) { return [r.title, r.alt, r.by].join(' '); },
+      meta: function (r) { return S.relLabel(r) || S.awardLine(r) || (r.film ? 'Film' : (r.genres || [])[0]); },
+      top: S.fanTop,
+      popular: function (r) { return r.malN || 0; },
+    },
+    manga: {
+      sorts: [['top', 'Top rated'], ['popular', 'Most popular'], ['al', 'AniList'], ['gr', 'Goodreads'], ['new', 'Newest'], ['old', 'Oldest'], ['az', 'A–Z'], ['author', 'Author']],
+      badge: { al: 'al', gr: 'rating' }, defBadge: 'mal', avg: 'mal',
+      min: { key: 'mal', label: 'MyAnimeList score', max: 10, step: 0.5, fmt: function (v) { return '★ ' + v.toFixed(1); } },
+      votes: { label: 'MyAnimeList members', unit: 'members', steps: [1e4, 25e3, 5e4, 1e5, 25e4, 5e5] },
+      fields: function (r) { return [r.title, r.alt, r.author].join(' '); },
+      meta: function (r) { return r.author; },
+      top: S.fanTop,
+      popular: function (r) { return r.malN || 0; },
+    },
   }[kind];
 
   var $ = function (s, el) { return (el || document).querySelector(s); };
   var grid = $('#grid'), metaEl = $('#meta'), activeEl = $('#active'), chipsEl = $('#chips');
-  var qEl = $('#q'), sortEl = $('#sort');
+  var qEl = $('#q'), sortEl = $('#sort'), typesEl = $('#types');
 
   var items = [], byId = {}, idx = {}, genreCount = {}, tagCount = {}, avgTop = 0;
   var results = [], shown = 0, PAGE = 60, loaded = false;
@@ -77,19 +115,18 @@
 
   // done: '' any, 'no' only those not finished yet, 'yes' only finished ones (watched, read, played).
   // who: a person (cast or director), only their titles.
-  // anime: '' any, 'only' nothing else, 'none' without it (books: manga).
+  // type: '' both, 'series' or 'films' (anime).
   // years: the stretches of years picked, [[from, to], ...], a decade each or one typed in; spans: the
   // same with neighbours joined, which is what filters (setYears keeps the two together).
-  function defaults() { return { q: '', sort: 'top', genres: [], tags: [], match: 'all', country: [], years: [], spans: [], min: null, votes: null, len: '', status: '', saved: false, hidden: false, done: '', who: '', rel: '', anime: '', award: [], view: '', rsort: 'shuffle' }; }
+  function defaults() { return { q: '', sort: 'top', genres: [], tags: [], match: 'all', country: [], years: [], spans: [], min: null, votes: null, len: '', status: '', saved: false, hidden: false, done: '', who: '', rel: '', type: '', award: [], view: '', rsort: 'shuffle' }; }
 
   /* ------------------------------------------------------------- url state */
   function readURL() {
     var p = new URLSearchParams(location.search);
     var s = defaults();
     s.q = p.get('q') || '';
-    var an = ANIME && p.get(ANIME[0].toLowerCase());
-    s.anime = an === 'only' || an === 'none' ? an : '';
-    if (CONFIG.sorts.concat(s.anime === 'only' ? FAN_SORTS : []).some(function (x) { return x[0] === p.get('sort'); })) s.sort = p.get('sort');
+    s.type = kind === 'anime' && /^(series|films)$/.test(p.get('type') || '') ? p.get('type') : '';
+    if (CONFIG.sorts.some(function (x) { return x[0] === p.get('sort'); })) s.sort = p.get('sort');
     // (A comma with a space after it is part of a name: Art, Music & Film.)
     s.genres = (p.get('genre') || '').split(/,(?! )/).filter(Boolean);
     s.tags = (p.get('theme') || '').split(',').filter(Boolean);
@@ -105,7 +142,9 @@
     s.hidden = TRAILERS && !s.saved && p.get('hidden') === '1';
     s.done = p.get('seen') === 'no' || p.get('seen') === 'yes' ? p.get('seen') : '';
     s.who = CAST ? (p.get('who') || '').trim() : '';
-    s.rel = kind === 'movies' && /^(cinema|new)$/.test(p.get('rel') || '') ? p.get('rel') : '';
+    s.rel = FILMS && /^(cinema|new)$/.test(p.get('rel') || '') ? p.get('rel') : '';
+    // One title cannot have both a film's length and a series' status.
+    Object.assign(s, s.type ? ofType(s.type) : s.len || s.rel ? { status: '' } : {});
     s.view = p.get('view') === 'trailers' && TRAILERS ? 'trailers' : '';
     if (CONFIG.sorts.some(function (x) { return x[0] === p.get('rsort'); })) s.rsort = p.get('rsort');
     return s;
@@ -129,20 +168,27 @@
     if (state.done) p.set('seen', state.done);
     if (state.who) p.set('who', state.who);
     if (state.rel) p.set('rel', state.rel);
-    if (state.anime) p.set(ANIME[0].toLowerCase(), state.anime);
+    if (state.type) p.set('type', state.type);
     if (state.view) p.set('view', state.view);
     if (state.view && state.rsort !== 'shuffle') p.set('rsort', state.rsort);
     var qs = p.toString();
     history.replaceState(null, '', location.pathname + (qs ? '?' + qs : '') + location.hash);
   }
 
-  /* The orders by MyAnimeList and AniList come and go with Anime (or Manga): Only. */
-  function syncSorts() {
-    var only = state.anime === 'only', has = sortEl.querySelector('[value="mal"]'), after = sortEl.querySelector('[value="popular"]');
-    if (!only && FAN_SORTS.some(function (x) { return x[0] === state.sort; })) state.sort = 'top';
-    if (only && !has) after.insertAdjacentHTML('afterend', FAN_SORTS.map(function (x) { return '<option value="' + x[0] + '">' + x[1] + '</option>'; }).join(''));
-    else if (!only && has) FAN_SORTS.forEach(function (x) { sortEl.querySelector('[value="' + x[0] + '"]').remove(); });
+  /* What picking series or films sets: a length or a release is a film's, a status a series'. */
+  function ofType(t) { return t === 'films' ? { type: t, status: '' } : t === 'series' ? { type: t, len: '', rel: '' } : { type: '' }; }
+  /* The order, and series or films (anime), as they are set now, each with how many titles it
+     leaves within everything else picked. */
+  function syncHead() {
     sortEl.value = state.sort;
+    if (!typesEl) return;
+    var as = { series: Object.assign({}, state, ofType('series')), films: Object.assign({}, state, ofType('films')) }, n = { series: 0, films: 0 };
+    if (loaded) items.forEach(function (r) { var t = r.film ? 'films' : 'series'; if (matches(r, as[t])) n[t]++; });
+    typesEl.querySelectorAll('[data-type]').forEach(function (b) {
+      var t = b.getAttribute('data-type');
+      b.setAttribute('aria-pressed', String(state.type === t));
+      if (t && loaded) b.lastChild.textContent = n[t].toLocaleString();
+    });
   }
 
   /* --------------------------------------------------------------- loading */
@@ -156,7 +202,7 @@
     if (!pre.length) skeleton();
     qEl.value = state.q;
     qEl.parentNode.classList.toggle('has-value', Boolean(state.q));
-    syncSorts();
+    syncHead();
     // With the first screen already drawn, its posters get the connection first and the full
     // list follows once they are in, after 2.5 s at most, or as soon as someone reaches for a control.
     // Prepared ahead of a click (speculation rules), the page waits for the click before the full list.
@@ -175,7 +221,7 @@
       items.forEach(function (r, i) {
         byId[r.id] = r;
         // Entries it took in (a manga's later volumes): what was saved of them is saved of it, and links to them open it.
-        (r.was || []).forEach(function (old) { byId[old] = r; [S.Favs, S.Hidden, S.Done].forEach(function (st) { st.move(kind, old, r.id); }); });
+        (r.was || []).forEach(function (old) { byId[old] = r; [S.Favs, S.Hidden, S.Done].forEach(function (st) { st.move(typeOf(r), old, r.id); }); });
         r._i = i;
         r._f = S.fold(CONFIG.fields(r));
         r._aw = S.awardKeys(r);
@@ -193,6 +239,7 @@
       return (state.who ? loadCast().catch(function () {}) : Promise.resolve()).then(function () {
         loaded = true;
         apply();
+        opening = false;
         openFromHash();
         // Panels opened while the data was on its way.
         if (genresDlg.open) layoutPicker();
@@ -295,18 +342,25 @@
   function yearBounds() { return state.spans.length === 1 ? state.spans[0] : [null, null]; }
 
   /* -------------------------------------------------------------- filtering */
-  /* Everything except genres and themes: the pool the genre picker counts within. */
-  function matchesBase(r, s) {
+  /* What was searched for, and the person whose titles are listed. */
+  function matchesText(r, s) {
     if (s.q) {
       var words = S.fold(s.q).split(' ');
       for (var i = 0; i < words.length; i++) if ((' ' + r._f).indexOf(' ' + words[i]) < 0) return false;
     }
+    return !s.who || hasPerson(r, s.who);
+  }
+  /* Everything except genres and themes: the pool the genre picker counts within. */
+  function matchesBase(r, s) {
+    if (!matchesText(r, s)) return false;
     if (s.spans.length && !(r.year && s.spans.some(function (y) { return (!y[0] || r.year >= y[0]) && (!y[1] || r.year <= y[1]); }))) return false;
     if (s.min != null) { var v = S.METRICS[CONFIG.min.key].v(r); if (v == null || v < s.min) return false; }
     // How many people it is rated by: IMDb votes, Goodreads ratings, Steam reviews.
     if (s.votes && !(CONFIG.popular(r) >= s.votes)) return false;
+    if (s.type && (s.type === 'films') !== Boolean(r.film)) return false;
     if (s.len) {
-      var m = r.runtime;
+      // (A series' runtime is an episode's.)
+      var m = typeOf(r) === 'movies' && r.runtime;
       if (!m) return false;
       if (s.len === 'short' && m >= 90) return false;
       if (s.len === 'mid' && (m < 90 || m > 120)) return false;
@@ -314,6 +368,7 @@
     }
     if (s.status) {
       var mini = Boolean(r.mini);
+      if (r.film) return false;
       if (s.status === 'mini' && !mini) return false;
       if (s.status === 'ongoing' && (mini || r.end)) return false;
       if (s.status === 'ended' && (mini || !r.end)) return false;
@@ -321,18 +376,13 @@
     if (s.country.length && !(r.country && s.country.some(function (c) { return r.country.indexOf(c) >= 0; }))) return false;
     // Awards: any of those picked.
     if (s.award.length && !s.award.some(function (k) { return r._aw.indexOf(k) >= 0; })) return false;
-    if (s.saved && !S.Favs.has(kind, r.id)) return false;
-    if (s.hidden && !S.Hidden.has(kind, r.id)) return false;
-    if (s.done && (s.done === 'yes') !== S.Done.has(kind, r.id)) return false;
-    if (s.who && !hasPerson(r, s.who)) return false;
+    if (s.saved && !S.Favs.has(typeOf(r), r.id)) return false;
+    if (s.hidden && !S.Hidden.has(typeOf(r), r.id)) return false;
+    if (s.done && (s.done === 'yes') !== S.Done.has(typeOf(r), r.id)) return false;
     // In cinemas now, or new at home (scripts/refresh/releases.mjs).
     if (s.rel && S.relState(r) !== s.rel) return false;
-    if (s.anime && (s.anime === 'only') !== isAnime(r)) return false;
     return true;
   }
-  function isAnime(r) { var l = r[ANIME[1]]; return Boolean(l) && l.indexOf(ANIME[2]) >= 0; }
-  /* Anime picked from a title's details, with anime left out until now. */
-  function allowAnime(name) { if (ANIME && name === ANIME[2] && state.anime === 'none') state.anime = ''; }
   /* In the billed cast, or among the directors (series: creators). */
   function hasPerson(r, who) { return (r._cast && r._cast.indexOf(who) >= 0) || names(r.by).indexOf(who) >= 0; }
   function hasAll(r, s) {
@@ -356,7 +406,9 @@
     mcu: function (a, b) { return userKey(b) - userKey(a) || (b.mcuN || 0) - (a.mcuN || 0); },
     rt: function (a, b) { return (b.rt == null ? -1 : b.rt) - (a.rt == null ? -1 : a.rt) || (b.rtN || 0) - (a.rtN || 0); },
     rta: function (a, b) { return (b.rta == null ? -1 : b.rta) - (a.rta == null ? -1 : a.rta) || (b.rtaN || 0) - (a.rtaN || 0); },
-    mal: function (a, b) { return (b.mal || 0) - (a.mal || 0) || (b.malN || 0) - (a.malN || 0) || b._top - a._top; },
+    // Anime by IMDb and manga by Goodreads, weighed as Films and Books are by them.
+    imdb: function (a, b) { return byImdb(b) - byImdb(a); },
+    gr: function (a, b) { return byGoodreads(b) - byGoodreads(a); },
     al: function (a, b) { return (b.al || 0) - (a.al || 0) || (b.alN || 0) - (a.alN || 0) || b._top - a._top; },
     steam: function (a, b) { return (b.steam == null ? -1 : b.steam + Math.min(b.steamN || 0, 5e4) / 1e6) - (a.steam == null ? -1 : a.steam + Math.min(a.steamN || 0, 5e4) / 1e6); },
     // By year, then within it by the day it came out where that is known (a recent film's release
@@ -377,11 +429,13 @@
     if (!y) return -1;
     return (x < y ? -1 : 1) * (later ? -1 : 1);
   }
+  function byImdb(r) { return weighted(r.imdb, r.votes || 0, 15000, 7.05); }
+  function byGoodreads(r) { return weighted(r.rating, r.ratings || 0, 4000, 4.1); }
   function lastName(s) { s = (s || '').trim(); return s.split(' ').pop() + ' ' + s; }
   function userKey(r) { return r.mcu == null ? -1 : (r.mcuN || 0) < 10 ? r.mcu / 100 - 0.99 : r.mcu; }
 
   function apply(keepScroll) {
-    syncSorts();
+    syncHead();
     // Before the data is in, a choice is only remembered (in the address); the list follows.
     if (!loaded) {
       writeURL();
@@ -394,7 +448,7 @@
     var keep = pre.length && pre.every(function (id, i) { return results[i] && results[i].id === id; });
     if (keep) {
       shown = pre.length;
-      grid.querySelectorAll('[data-fav]').forEach(function (f) { f.classList.toggle('on', S.Favs.has(kind, f.getAttribute('data-fav'))); });
+      grid.querySelectorAll('[data-fav]').forEach(function (f) { f.classList.toggle('on', S.Favs.has(f.getAttribute('data-as') || kind, f.getAttribute('data-fav'))); });
       paintDone();
     } else {
       shown = 0;
@@ -417,13 +471,15 @@
   function badgeFor(r) {
     var k = badgeKey(), b = S.METRICS[k].badge(r);
     if (!b && kind === 'games' && (k === 'mc' || k === 'steam')) b = S.METRICS[k === 'mc' ? 'steam' : 'mc'].badge(r);
+    if (!b && k === 'mal') b = S.METRICS[kind === 'manga' ? 'rating' : 'imdb'].badge(r);
     return b;
   }
 
   function renderMore() {
     var end = Math.min(shown + PAGE, results.length);
     if (!results.length) {
-      grid.innerHTML = '<div class="empty" style="grid-column:1/-1"><h2>No matches</h2><p>Try fewer filters.</p><p><button class="btn sm" data-reset>Clear filters</button></p></div>';
+      grid.innerHTML = '<div class="empty" style="grid-column:1/-1"><h2>No matches</h2><p>Try fewer filters.</p><p id="beside"><button class="btn sm" data-reset>Clear filters</button></p></div>';
+      searchBeside();
       return;
     }
     var html = '';
@@ -441,14 +497,17 @@
     for (var i = 0; i < rows.length; i++) { var v = S.METRICS[k].v(rows[i]); if (v != null) { sum += v; n++; } }
     if (!n) return '';
     var a = sum / n;
-    if (k === 'imdb') return 'avg ★ ' + a.toFixed(1);
-    if (k === 'rating') return 'avg ★ ' + a.toFixed(2);
-    return 'avg Metascore ' + Math.round(a);
+    return k === 'imdb' ? 'avg ★ ' + a.toFixed(1) : k === 'mc' ? 'avg Metascore ' + Math.round(a) : 'avg ★ ' + a.toFixed(2);
+  }
+  /* What n of the titles listed are called: anime, or its series or films alone. */
+  function noun(n) {
+    var k = state.type ? S.KINDS[state.type === 'films' ? 'movies' : 'shows'] : K;
+    return n === 1 ? k.one : k.many;
   }
   function renderMeta() {
     var n = results.length;
     metaEl.style.visibility = '';
-    metaEl.innerHTML = '<span><b>' + n.toLocaleString() + '</b> ' + (n === 1 ? K.one : K.many) + (n ? ' · ' + avgOf(results) : '') + '</span>' +
+    metaEl.innerHTML = '<span><b>' + n.toLocaleString() + '</b> ' + noun(n) + (n ? ' · ' + avgOf(results) : '') + '</span>' +
       (n ? '<button class="link-btn" id="surprise">' + icon('shuffle', 'sm') + ' Surprise me</button>' : '');
   }
 
@@ -470,22 +529,16 @@
     if (gc) { gc.textContent = n; gc.hidden = !n; }
     chipFade();
   }
-  function chipFade() {
-    var l = chipsEl.scrollLeft > 4, r = chipsEl.scrollLeft + chipsEl.clientWidth < chipsEl.scrollWidth - 4;
-    chipsEl.setAttribute('data-fade', (l ? 'l' : '') + (r ? 'r' : ''));
-  }
-  chipsEl.addEventListener('scroll', chipFade, { passive: true });
-  window.addEventListener('resize', chipFade);
+  var chipFade = S.edgeFade(chipsEl);   // the chip row the page was built with may already overflow
 
   function filterCount() {
-    return (state.spans.length ? 1 : 0) + (state.min != null ? 1 : 0) + (state.votes ? 1 : 0) + (state.len ? 1 : 0) + (state.status ? 1 : 0) + (state.saved ? 1 : 0) + (state.hidden ? 1 : 0) + (state.done ? 1 : 0) + (state.rel ? 1 : 0) + (state.anime ? 1 : 0) + (state.country.length ? 1 : 0) + (state.award.length ? 1 : 0);
+    return (state.spans.length ? 1 : 0) + (state.min != null ? 1 : 0) + (state.votes ? 1 : 0) + (state.len ? 1 : 0) + (state.status ? 1 : 0) + (state.saved ? 1 : 0) + (state.hidden ? 1 : 0) + (state.done ? 1 : 0) + (state.rel ? 1 : 0) + (state.country.length ? 1 : 0) + (state.award.length ? 1 : 0);
   }
   function renderActive() {
     var pills = [];
     var add = function (label, key, val) { pills.push('<button class="pill" data-drop="' + key + '" data-val="' + esc(val || '') + '">' + esc(label) + icon('x') + '</button>'); };
     if (state.who) add(state.who, 'who');
     if (state.rel) add(REL[state.rel], 'rel');
-    if (state.anime) add(state.anime === 'only' ? ANIME[0] + ' only' : 'No ' + ANIME[0].toLowerCase(), 'anime');
     state.spans.forEach(function (y, i) { add(y[0] && y[1] ? (y[0] === y[1] ? y[0] : y[0] + '–' + y[1]) : y[0] ? y[0] + ' or later' : 'Up to ' + y[1], 'years', String(i)); });
     if (state.min != null) add(S.METRICS[CONFIG.min.key].label + ' ' + CONFIG.min.fmt(state.min) + (CONFIG.min.key === 'mc' ? '' : '+'), 'min');
     if (state.votes) add(S.compact(state.votes) + '+ ' + CONFIG.votes.unit, 'votes');
@@ -512,7 +565,7 @@
 
   function showLabel() {
     var n = results.length;
-    return n ? 'Show ' + n.toLocaleString() + ' ' + (n === 1 ? K.one : K.many) : 'No ' + K.many + ' match';
+    return n ? 'Show ' + n.toLocaleString() + ' ' + noun(n) : 'No ' + noun(0) + ' match';
   }
   function renderShow() { $('#genreShow').textContent = showLabel(); $('#filterShow').textContent = showLabel(); }
 
@@ -631,8 +684,7 @@
         if (v) b.lastChild.textContent = (counts[v] || 0).toLocaleString();
       });
     };
-    if (kind === 'movies') recount('rel', relCounts());
-    if (ANIME) recount('anime', animeCounts());
+    if (FILMS) recount('rel', relCounts());
     var ac = awardCounts();
     filtersDlg.querySelectorAll('[data-award]').forEach(function (b) {
       var k = b.getAttribute('data-award');
@@ -662,12 +714,6 @@
     }
     return rc;
   }
-  /* Anime (books: manga), and everything else, within everything else picked. */
-  function animeCounts() {
-    var s2 = Object.assign({}, state, { anime: '' }), nc = { only: 0, none: 0 };
-    for (var i = 0; i < items.length; i++) if (matches(items[i], s2)) nc[isAnime(items[i]) ? 'only' : 'none']++;
-    return nc;
-  }
   /* Award winners per award, within everything else picked. */
   function awardCounts() {
     var s2 = Object.assign({}, state, { award: [] }), ac = {};
@@ -696,14 +742,15 @@
       CONFIG.votes.steps.map(function (v) {
         return '<button class="chip" type="button" data-votes="' + v + '" aria-pressed="' + (state.votes === v) + '">' + S.compact(v) + '+' + (loaded ? '<small>' + (vc[v] || 0).toLocaleString() + '</small>' : '') + '</button>';
       }).join('') + '</div></div>';
-    if (ANIME) html += seg(ANIME[0], 'anime', [['', 'Any'], ['only', 'Only'], ['none', 'None']], animeCounts());
-    if (kind === 'movies') html += seg('Length', 'len', [['', 'Any'], ['short', 'Under 90 min'], ['mid', '90 to 120 min'], ['long', 'Over 2 hours']]);
-    if (kind === 'movies') {
+    // Anime's films have a length and its series a status: while both are listed, the labels say whose.
+    var films = FILMS && state.type !== 'series', series = SERIES && state.type !== 'films', both = films && series;
+    if (films) html += seg(both ? 'Film length' : 'Length', 'len', [['', 'Any'], ['short', 'Under 90 min'], ['mid', '90 to 120 min'], ['long', 'Over 2 hours']]);
+    if (films) {
       var rc = relCounts();
-      if (rc.cinema || rc.new || state.rel) html += seg('Release', 'rel', [['', 'Any'], ['cinema', REL.cinema], ['new', REL.new]], rc);
+      if (rc.cinema || rc.new || state.rel) html += seg(both ? 'Film release' : 'Release', 'rel', [['', 'Any'], ['cinema', REL.cinema], ['new', REL.new]], rc);
     }
-    if (kind === 'shows') html += seg('Status', 'status', [['', 'Any'], ['ongoing', 'Ongoing'], ['ended', 'Ended'], ['mini', 'Miniseries']]);
-    if (kind === 'movies' || kind === 'shows') {
+    if (series) html += seg(both ? 'Series status' : 'Status', 'status', [['', 'Any'], ['ongoing', 'Ongoing'], ['ended', 'Ended'], ['mini', 'Miniseries']]);
+    if (CAST) {
       var cc = countryCounts(), all = Object.keys(cc).sort(byCount(cc));
       var list = allCountries ? all : all.slice(0, 12);
       state.country.forEach(function (x) { if (list.indexOf(x) < 0) list.push(x); });
@@ -713,7 +760,7 @@
     }
     // Hidden titles can be listed (and brought back) once there are any.
     var show = [['', 'Everything'], ['saved', 'Saved only']];
-    if (TRAILERS && (state.hidden || S.Hidden.list(kind).length)) show.push(['hidden', 'Hidden']);
+    if (TRAILERS && (state.hidden || anyIn(S.Hidden))) show.push(['hidden', 'Hidden']);
     // Awards this shelf's titles have won, with how many of those listed have won each.
     var ac = awardCounts(), ak = AWARD_ORDER.filter(function (k) { return ac[k] || state.award.indexOf(k) >= 0; });
     if (ak.length) html += '<div class="row-field"><label>Awards</label><div class="seg">' + ak.map(function (k) {
@@ -721,7 +768,7 @@
     }).join('') + '</div></div>';
     // Finished titles (watched, read, played) can be left out, or listed alone, once there are any;
     // an export from where they were logged marks them all at once.
-    var D = S.DONE[kind], any = state.done || S.Done.list(kind).length;
+    var D = S.DONE[kind], any = state.done || anyIn(S.Done);
     var imp = IMPORT[kind] ? '<button class="btn sm imp" type="button" data-import>' + icon('upload', 'sm') + 'Import from ' + IMPORT[kind] + '</button>' : '';
     if (any || imp) html += '<div class="row-field"><label>' + D[0] + '</label><div class="seg">' +
       (any ? seg(null, 'done', [['', 'Any'], ['no', D[2]], ['yes', D[0]]]) : '') + imp + '</div></div>';
@@ -729,13 +776,16 @@
     $('#filterBody').innerHTML = html;
     if (!filtersDlg.open) filtersDlg.showModal();
   }
+  /* Whether any title of this shelf is among those hidden, or finished. */
+  function anyIn(store) { return items.some(function (r) { return store.has(typeOf(r), r.id); }); }
   function renderDecades() {
     filtersDlg.querySelectorAll('[data-dec]').forEach(function (c) { c.setAttribute('aria-pressed', String(decadeOn(DECADES[c.getAttribute('data-dec')]))); });
   }
   /* A row of choices, one of them on; with counts, each but the first ("Any") says how many titles it
      leaves, once the list is in. With no label, the choices alone, for a row built around them. */
+  function segValue(key) { return key === 'show' ? (state.saved ? 'saved' : state.hidden ? 'hidden' : '') : state[key]; }
   function seg(label, key, opts, counts) {
-    var cur = key === 'show' ? (state.saved ? 'saved' : state.hidden ? 'hidden' : '') : state[key];
+    var cur = segValue(key);
     var chips = opts.map(function (o) {
       return '<button class="chip" type="button" data-seg="' + key + '" data-val="' + o[0] + '" aria-pressed="' + (cur === o[0]) + '">' + o[1] + (counts && loaded && o[0] ? '<small>' + (counts[o[0]] || 0).toLocaleString() + '</small>' : '') + '</button>';
     }).join('');
@@ -775,13 +825,17 @@
   }
   function count(n, one) { return n.toLocaleString() + ' ' + one + (n === 1 ? '' : 's'); }
   function scoresHTML(r) {
-    var h = [];
-    var mcPage = r.mcSlug ? 'https://www.metacritic.com/' + { movies: 'movie', shows: 'tv', games: 'game' }[kind] + '/' + r.mcSlug + '/' : null;
+    var h = [], is = typeOf(r);
+    // Anime's and manga's own viewers and readers lead. Each page is one season's, so a series goes by its first.
+    var fan = is === 'books' ? 'manga/' : 'anime/';
+    if (r.mal != null) h.push(scoreBlock(r.mal.toFixed(2), 'plain', 'MyAnimeList', S.compact(r.malN) + ' members', r.malId ? 'https://myanimelist.net/' + fan + r.malId : null));
+    if (r.al != null) h.push(scoreBlock(r.al + '%', S.alTone(r.al), 'AniList', S.compact(r.alN) + ' users', r.alId ? 'https://anilist.co/' + fan + r.alId : null));
+    var mcPage = r.mcSlug ? 'https://www.metacritic.com/' + { movies: 'movie', shows: 'tv', games: 'game' }[is] + '/' + r.mcSlug + '/' : null;
     var metacritic = scorePair('Metacritic', [
       r.mc != null && part(r.mc, S.tone(r.mc), 'Critics', r.mcN ? count(r.mcN, 'review') : 'Metascore', mcPage),
       r.mcu != null && part(r.mcu.toFixed(1), S.tone(Math.round(r.mcu * 10)), 'Users', r.mcuN ? count(r.mcuN, 'rating') : 'User score', mcPage && mcPage + 'user-reviews/'),
     ]);
-    if (kind === 'movies' || kind === 'shows') {
+    if (is === 'movies' || is === 'shows') {
       if (r.imdb != null) h.push(scoreBlock(r.imdb.toFixed(1), 'plain', 'IMDb', S.compact(r.votes) + ' votes', 'https://www.imdb.com/title/' + r.id + '/'));
       h.push(metacritic);
       var rtPage = r.rtPath ? 'https://www.rottentomatoes.com/' + r.rtPath : null;
@@ -799,10 +853,6 @@
     } else {
       if (r.rating != null) h.push(scoreBlock(r.rating.toFixed(2), 'plain', 'Goodreads', S.compact(r.ratings) + ' ratings', r.gr ? 'https://www.goodreads.com/book/show/' + r.gr : r.isbn ? 'https://www.goodreads.com/book/isbn/' + r.isbn : null));
     }
-    // Anime's and manga's own readers. Each page is one season's, so a series goes by its first.
-    var fan = kind === 'books' ? 'manga/' : 'anime/';
-    if (r.mal != null) h.push(scoreBlock(r.mal.toFixed(2), 'plain', 'MyAnimeList', S.compact(r.malN) + ' members', r.malId ? 'https://myanimelist.net/' + fan + r.malId : null));
-    if (r.al != null) h.push(scoreBlock(r.al + '%', S.alTone(r.al), 'AniList', S.compact(r.alN) + ' users', r.alId ? 'https://anilist.co/' + fan + r.alId : null));
     return h.join('');
   }
   /* Each award with its year(s) and categories: "Oscars 2017 · Best Picture, Best Supporting Actor". */
@@ -821,7 +871,7 @@
      with the step it is at now ringed. One country's dates, the US's as a rule (scripts/refresh/releases.mjs). */
   function releaseHTML(r) {
     var x = r.rel;
-    if (kind !== 'movies' || !x) return '';
+    if (!x) return '';
     var st = S.relState(r), now = S.isoToday(), here = st === 'new' ? [x.d, x.p].filter(function (v) { return v && v <= now; }).sort()[0] : null;
     var item = function (ic, label, iso, note, on) {
       return '<span class="rel' + (on ? ' on' : '') + '">' + icon(ic, 'sm') + '<b>' + esc(label) + '</b>' +
@@ -841,10 +891,10 @@
     try { return new Intl.DisplayNames(['en'], { type: 'region' }).of(c) || c; } catch (e) { return c; }
   }
   function metaBits(r) {
-    var b = [];
-    if (kind === 'books') { b.push(esc(r.author)); if (r.year) b.push(r.year < 0 ? -r.year + ' BC' : r.year); }
-    else if (kind === 'shows') { b.push(years(r)); if (r.seasons) b.push(r.seasons + (r.seasons === 1 ? ' season' : ' seasons')); if (r.runtime) b.push(runtime(r.runtime) + ' episodes'); if (r.by) b.push('By ' + names(r.by).map(personLink).join(', ')); }
-    else if (kind === 'movies') { b.push(r.year); if (r.runtime) b.push(runtime(r.runtime)); if (r.by) b.push('Directed by ' + names(r.by).map(personLink).join(', ')); }
+    var b = [], is = typeOf(r);
+    if (is === 'books') { b.push(esc(r.author)); if (r.year) b.push(r.year < 0 ? -r.year + ' BC' : r.year); }
+    else if (is === 'shows') { b.push(years(r)); if (r.seasons) b.push(r.seasons + (r.seasons === 1 ? ' season' : ' seasons')); if (r.runtime) b.push(runtime(r.runtime) + ' episodes'); if (r.by) b.push('By ' + names(r.by).map(personLink).join(', ')); }
+    else if (is === 'movies') { b.push(r.year); if (r.runtime) b.push(runtime(r.runtime)); if (r.by) b.push('Directed by ' + names(r.by).map(personLink).join(', ')); }
     else { b.push(r.year); if (r.steamId) b.push('On Steam'); }
     return b.filter(Boolean).map(function (x) { return '<span>' + x + '</span>'; }).join('');
   }
@@ -855,7 +905,7 @@
     if (kind === 'games' && r.steamId) l.push(['Steam store', 'https://store.steampowered.com/app/' + r.steamId + '/']);
     // Prices and sales, from SteamDB's own pages rather than a copy of them here.
     if (kind === 'games' && r.steamId) l.push(['Price history', 'https://steamdb.info/app/' + r.steamId + '/', 'Prices and sales on SteamDB']);
-    if ((kind === 'movies' || kind === 'shows')) l.push(['IMDb', 'https://www.imdb.com/title/' + r.id + '/']);
+    if (CAST) l.push(['IMDb', 'https://www.imdb.com/title/' + r.id + '/']);
     return l.map(function (x) { return '<a class="btn sm"' + (x[1] ? ' href="' + esc(x[1]) + '" target="_blank" rel="noopener"' : '') + (x[2] ? ' title="' + esc(x[2]) + '"' : '') + '>' + x[0] + icon('ext', 'sm') + '</a>'; }).join('');
   }
 
@@ -865,12 +915,12 @@
     current = r;
     var tags = (r.genres || []).map(function (g) { return '<a href="?genre=' + encodeURIComponent(g) + '" data-chip="' + esc(g) + '">' + esc(g) + '</a>'; })
       .concat((r.tags || []).slice(0, 6).map(function (t) { return '<a href="?theme=' + encodeURIComponent(t) + '" data-tag="' + esc(t) + '">' + esc(t) + '</a>'; })).join('');
-    var saved = S.Favs.has(kind, r.id);
+    var saved = S.Favs.has(typeOf(r), r.id), sim = similar(r);
     $('#detailBody').innerHTML =
       '<div class="detail" style="--k:var(--k-' + kind + ')">' +
         S.coverHTML(kind, r, { eager: true }) +
         '<div class="d-head">' +
-          '<div class="d-kind">' + K.one.charAt(0).toUpperCase() + K.one.slice(1) + '</div>' +
+          '<div class="d-kind">' + (kind === 'anime' ? 'Anime ' + S.KINDS[typeOf(r)].one : K.one.charAt(0).toUpperCase() + K.one.slice(1)) + '</div>' +
           '<h2 class="d-title" id="detailTitle">' + esc(r.title) + '</h2>' +
           '<div class="d-meta">' + metaBits(r) + '</div>' +
         '</div>' +
@@ -882,8 +932,8 @@
           '<p class="summary" id="summary">' + (r.blurb ? esc(r.blurb) : '') + '</p>' +
           '<div class="d-actions">' +
             '<button class="btn sm" id="saveBtn" aria-pressed="' + saved + '">' + icon('heart', 'sm') + (saved ? 'Saved' : 'Save') + '</button>' +
-            doneButton(S.Done.has(kind, r.id)) +
-            (TRAILERS ? hideButton(S.Hidden.has(kind, r.id)) : '') +
+            doneButton(S.Done.has(typeOf(r), r.id)) +
+            (TRAILERS ? hideButton(S.Hidden.has(typeOf(r), r.id)) : '') +
             (r.v || r.tr ? '<button class="btn sm primary" id="trailerBtn">' + icon('play', 'sm') + 'Trailer</button>' : '') +
             '<button class="btn sm" id="shareBtn">' + icon('link', 'sm') + 'Copy link</button>' +
             '<span class="d-links" id="links">' + linksHTML(r) + '</span>' +
@@ -891,10 +941,10 @@
         '</div>' +
       '</div>' +
       (CAST ? '<section class="cast" id="castRow" aria-labelledby="castTitle"><h3 id="castTitle">Cast</h3><div class="cast-row"></div></section>' : '') +
-      (kind === 'shows' && r.epg ? '<section class="eps" id="eps" aria-labelledby="epsTitle"><h3 id="epsTitle">Episodes<small>IMDb ratings</small></h3>' +
+      (r.epg ? '<section class="eps" id="eps" aria-labelledby="epsTitle"><h3 id="epsTitle">Episodes<small>IMDb ratings</small></h3>' +
         '<div class="eps-scroll"></div><p class="eps-best"></p><div class="ep-tip" role="tooltip" hidden></div></section>' : '') +
-      '<div class="similar"><h3>More like this</h3><div class="mini-row" id="simRow"></div></div>';
-    $('#simRow').innerHTML = similar(r).map(function (x) { return S.cardHTML(kind, x, { meta: CONFIG.meta(x) }); }).join('');
+      (sim.length ? '<div class="similar"><h3>More like this</h3><div class="mini-row" id="simRow">' +
+        sim.map(function (x) { return S.cardHTML(kind, x, { meta: CONFIG.meta(x) }); }).join('') + '</div></div>' : '');
     if (!detailDlg.open) detailDlg.showModal();
     detailDlg.querySelector('.sheet').scrollTop = 0;
     if (push !== false) history.replaceState(null, '', location.pathname + location.search + '#' + encodeURIComponent(r.id));
@@ -921,7 +971,8 @@
   }
   /* Finished titles keep their place in the catalogue, with a tick, and leave the feed and the suggestions. */
   function setDone(id, on) {
-    if (S.Done.has(kind, id) !== on) S.Done.toggle(kind, id);
+    var as = typeOf(byId[id]);
+    if (S.Done.has(as, id) !== on) S.Done.toggle(as, id);
     var b = $('#doneBtn');
     if (b && current && current.id === id) { b.setAttribute('aria-pressed', String(on)); b.innerHTML = icon('check', 'sm') + S.DONE[kind][on ? 0 : 1]; }
     paintDone();
@@ -930,7 +981,7 @@
   /* The ticks on the grid's cards, after titles are marked (or on the cards the page was built with). */
   function paintDone() {
     grid.querySelectorAll('.card[data-id]').forEach(function (c) {
-      var on = S.Done.has(kind, c.getAttribute('data-id')), tick = c.querySelector('.cover > .done');
+      var as = c.querySelector('[data-as]'), on = S.Done.has(as ? as.getAttribute('data-as') : kind, c.getAttribute('data-id')), tick = c.querySelector('.cover > .done');
       if (on && !tick) c.querySelector('.cover').insertAdjacentHTML('beforeend', S.doneTick(kind));
       else if (!on && tick) tick.remove();
     });
@@ -969,9 +1020,6 @@
     }
     picker.click();
   }
-  function rowsOf(k) {
-    return k === kind && loaded ? Promise.resolve(items) : S.shelfRows(k);
-  }
   function importFile(file) {
     var B, say = function (msg, action) { S.toast(msg, { host: filtersDlg.open ? filtersDlg : null, action: action }); };
     loadBacklog().then(function () { B = window.ShelfBacklog; return file.arrayBuffer(); }).then(function (buf) {
@@ -982,7 +1030,7 @@
     }).then(function (found) {
       if (found.error) return say(IMPORT_SAYS[found.error] || IMPORT_SAYS.unknown);
       var kinds = found.source === 'imdb' ? ['movies', 'shows'] : found.source === 'goodreads' ? ['books'] : ['movies'];
-      return Promise.all(kinds.map(rowsOf)).then(function (lists) {
+      return Promise.all(kinds.map(S.everyRow)).then(function (lists) {
         var cats = {}, added = {}, parts = [];
         kinds.forEach(function (k, i) { cats[k] = lists[i]; });
         var ids = B.matchFinished(found, cats);
@@ -1011,7 +1059,8 @@
   }
   /* Hidden titles stay in the catalogue but leave the trailer feed and the suggestions. */
   function setHidden(id, on) {
-    if (S.Hidden.has(kind, id) !== on) S.Hidden.toggle(kind, id);
+    var as = typeOf(byId[id]);
+    if (S.Hidden.has(as, id) !== on) S.Hidden.toggle(as, id);
     var b = $('#hideBtn');
     // Changed in place, so the button keeps focus (and the toast finds the dialog it is in).
     if (b && current && current.id === id) { b.setAttribute('aria-pressed', String(on)); b.innerHTML = icon('eyeOff', 'sm') + (on ? 'Hidden' : 'Hide'); }
@@ -1178,7 +1227,7 @@
     var out = [];
     for (var i = 0; i < items.length; i++) {
       var x = items[i];
-      if (x === r || (TRAILERS && S.Hidden.has(kind, x.id)) || S.Done.has(kind, x.id)) continue;
+      if (x === r || (TRAILERS && S.Hidden.has(typeOf(x), x.id)) || S.Done.has(typeOf(x), x.id)) continue;
       var s = 0, shared = 0;
       // Shared genres count for their rarity; genres the original lacks count a little against.
       if (x.genres) for (var a = 0; a < x.genres.length; a++) {
@@ -1187,7 +1236,8 @@
       if (x.tags) for (var b = 0; b < x.tags.length; b++) if (mine['t:' + x.tags[b]]) s += idf['t:' + x.tags[b]];
       if (g.length > 1 && shared >= g.length) s += 1;
       if (makers.length && names(x.by || x.author).some(function (m) { return makers.indexOf(m) >= 0; })) s += 3.5;
-      if (s <= 0 || (!shared && s < 3)) continue;
+      // (On the anime and manga shelves everything has that much in common already.)
+      if (kind !== 'anime' && kind !== 'manga' && (s <= 0 || (!shared && s < 3))) continue;
       if (r.year && x.year) s += Math.max(0, 1 - Math.abs(r.year - x.year) / 25) * 0.8;
       s += Math.max(0, x._top - avgTop) * (CONFIG.min.max === 100 ? 0.07 : CONFIG.min.max === 5 ? 2.5 : 0.8);
       s += Math.log10(1 + CONFIG.popular(x)) * 0.5;
@@ -1204,9 +1254,59 @@
     return list;
   }
 
+  function hashId() { return decodeURIComponent(location.hash.slice(1)); }
   function openFromHash() {
-    var id = decodeURIComponent(location.hash.slice(1));
+    var id = hashId();
     if (id && byId[id]) open(id, false);
+    else if (id && !document.getElementById(id)) lookBeside(id);
+  }
+  /* A search or a person with nothing here may have something on the shelf beside this one (Hayao
+     Miyazaki, looked up on Films): a way there with how many, or, for an address opened with it that
+     dates from before anime and manga had their own shelves, straight there. */
+  var opening = true, besideP = {};
+  function besideRows(k) {
+    if (!besideP[k]) besideP[k] = Promise.all([S.shelfRows(k), CAST ? S.getFile('list/' + k + '-cast').then(function (p) { return S.unpack(p); }).catch(function () { return null; }) : null]).then(function (x) {
+      var rows = x[0], cast = x[1] && x[1].s === rows.s ? x[1] : null;
+      rows.forEach(function (r, i) {
+        r._cast = cast ? cast[i].cast || null : null;
+        r._f = S.fold([r.title, r.alt, r.by, r.author].concat(r._cast || []).join(' '));
+      });
+      return rows;
+    }).catch(function () { besideP[k] = null; return []; });
+    return besideP[k];
+  }
+  function searchBeside() {
+    var q = state.q, who = state.who, el = $('#beside');
+    if (!q && !who) return;
+    var go = opening && MOVED && !state.view && !filterCount() && !state.genres.length && !state.tags.length;
+    BESIDE.forEach(function (k) {
+      besideRows(k).then(function (rows) {
+        var hits = rows.filter(function (r) { return matchesText(r, { q: q, who: who }); });
+        if (!hits.length || state.q !== q || state.who !== who || $('#beside') !== el) return;
+        var p = new URLSearchParams();
+        if (q) p.set('q', q);
+        if (who) p.set('who', who);
+        if (go) {
+          if (MOVED[3] && hits.some(function (r) { return Boolean(r.film) === (MOVED[3] === 'films'); })) p.set('type', MOVED[3]);
+          location.replace(S.KINDS[k].page + '?' + p);
+          return;
+        }
+        el.insertAdjacentHTML('afterbegin', '<a class="btn sm primary" href="' + S.KINDS[k].page + '?' + esc(p.toString()) + '">' + hits.length.toLocaleString() + ' in ' + S.KINDS[k].label + '</a> ');
+      });
+    });
+  }
+  /* A title that is not on this shelf but on the one it was parted from (a link from before anime
+     and manga had their own, or a title since told to be one, or not): on to it there. */
+  var BESIDE = { movies: ['anime'], shows: ['anime'], anime: ['movies', 'shows'], books: ['manga'], manga: ['books'] }[kind] || [], looked = {};
+  function lookBeside(id) {
+    if (looked[id]) return;
+    looked[id] = true;
+    BESIDE.forEach(function (k) {
+      S.shelfRows(k).then(function (rows) {
+        var hit = rows.filter(function (r) { return r.id === id || (r.was && r.was.indexOf(id) >= 0); })[0];
+        if (hit && hashId() === id) location.replace(S.KINDS[k].page + '#' + encodeURIComponent(hit.id));
+      }).catch(function () { looked[id] = false; });
+    });
   }
 
   /* -------------------------------------------------------------- events */
@@ -1229,7 +1329,7 @@
     if (fav) {
       e.preventDefault(); e.stopPropagation();
       var fid = fav.getAttribute('data-fav');
-      var on = S.Favs.toggle(kind, fid);
+      var on = S.Favs.toggle(fav.getAttribute('data-as') || kind, fid);
       document.querySelectorAll('[data-fav="' + CSS.escape(fid) + '"]').forEach(function (f) { f.classList.toggle('on', on); });
       S.toast(on ? 'Saved' : 'Removed from saved');
       if (state.saved) apply(true);
@@ -1253,7 +1353,7 @@
       e.preventDefault();
       var g = chip.getAttribute('data-chip');
       if (!g) { state.genres = []; state.tags = []; }
-      else if (chip.closest('#detailBody')) { state.genres = [g]; state.tags = []; allowAnime(g); detailDlg.close(); }
+      else if (chip.closest('#detailBody')) { state.genres = [g]; state.tags = []; detailDlg.close(); }
       else toggleIn(state.genres, g);
       apply(true);
       return;
@@ -1262,9 +1362,15 @@
     if (tag) {
       e.preventDefault();
       var v = tag.getAttribute('data-tag');
-      if (tag.closest('#detailBody')) { state.genres = []; state.tags = [v]; allowAnime(v); detailDlg.close(); }
+      if (tag.closest('#detailBody')) { state.genres = []; state.tags = [v]; detailDlg.close(); }
       else toggleIn(state.tags, v);
       apply(true);
+      return;
+    }
+    var ty = t.closest('[data-type]');
+    if (ty) {
+      Object.assign(state, ofType(ty.getAttribute('data-type')));
+      apply();
       return;
     }
     if (t.closest('[data-open="genres"]')) { openGenres(); return; }
@@ -1310,13 +1416,11 @@
     if (sg) {
       var key = sg.getAttribute('data-seg'), val = sg.getAttribute('data-val');
       if (key === 'show') { state.saved = val === 'saved'; state.hidden = val === 'hidden'; } else state[key] = val;
-      sg.parentNode.querySelectorAll('.chip').forEach(function (c) { c.setAttribute('aria-pressed', String(c === sg)); });
+      // (Anime: the other type's.)
+      if (val && (key === 'len' || key === 'rel')) state.status = '';
+      if (val && key === 'status') state.len = state.rel = '';
+      filtersDlg.querySelectorAll('[data-seg]').forEach(function (c) { c.setAttribute('aria-pressed', String(segValue(c.getAttribute('data-seg')) === c.getAttribute('data-val'))); });
       apply(true);
-      // The rows below it (countries, awards, release) can be quite different ones with and without anime.
-      if (key === 'anime' && loaded) {
-        openFilters();
-        filtersDlg.querySelector('[data-seg="anime"][data-val="' + val + '"]').focus({ preventScroll: true });
-      }
       return;
     }
     var drop = t.closest('[data-drop]');
@@ -1335,8 +1439,8 @@
       return;
     }
     if (t.closest('[data-reset]')) {
-      var keepSort = state.sort;
-      state = defaults(); state.sort = keepSort;
+      var was = state;
+      state = defaults(); state.sort = was.sort; state.type = was.type;
       qEl.value = ''; qEl.parentNode.classList.remove('has-value');
       if (filtersDlg.open) openFilters();
       apply(true);
@@ -1345,22 +1449,22 @@
     if (t.closest('#surprise')) {
       // A surprise is a suggestion too: never a hidden or finished title, unless those are what is listed.
       var pool = results.filter(function (x) {
-        return (!TRAILERS || state.hidden || !S.Hidden.has(kind, x.id)) && (state.done === 'yes' || !S.Done.has(kind, x.id));
+        return (!TRAILERS || state.hidden || !S.Hidden.has(typeOf(x), x.id)) && (state.done === 'yes' || !S.Done.has(typeOf(x), x.id));
       });
       if (pool.length) open(pool[Math.floor(Math.random() * Math.min(pool.length, 400))].id);
       return;
     }
-    if (t.closest('#doneBtn') && current) { setDone(current.id, !S.Done.has(kind, current.id)); return; }
+    if (t.closest('#doneBtn') && current) { setDone(current.id, !S.Done.has(typeOf(current), current.id)); return; }
     if (t.closest('[data-import]')) { pickImport(); return; }
     if (t.closest('#hideBtn') && current) {
-      var hid = current.id, hide = !S.Hidden.has(kind, hid);
+      var hid = current.id, hide = !S.Hidden.has(typeOf(current), hid);
       setHidden(hid, hide);
       if (hide) S.toast('Hidden from trailers and suggestions', { host: detailDlg, action: ['Undo', function () { setHidden(hid, false); }] });
       else S.toast('Back in trailers and suggestions', { host: detailDlg });
       return;
     }
     if (t.closest('#saveBtn') && current) {
-      var now = S.Favs.toggle(kind, current.id);
+      var now = S.Favs.toggle(typeOf(current), current.id);
       var sb = $('#saveBtn');
       sb.setAttribute('aria-pressed', String(now));
       sb.innerHTML = icon('heart', 'sm') + (now ? 'Saved' : 'Save');
@@ -1452,7 +1556,6 @@
     setHidden: setHidden,
     importFile: importFile,
   };
-  chipFade();   // the chip row the page was built with may already overflow
   if (TRAILERS) {
     document.addEventListener('shelf:trailers', function () {
       loadReels().catch(function () {});

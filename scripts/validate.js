@@ -6,6 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const { UNUSED } = require('./pack.js');
+const { shelve, ofShelf, FROM } = require('./shelves.js');
 
 const ROOT = path.join(__dirname, '..');
 const OUT = path.join(ROOT, '_site');
@@ -24,7 +25,7 @@ if (!has('index.html')) {
 }
 
 /* ---------- pages ---------- */
-const PAGES = ['index.html', 'games.html', 'books.html', 'movies.html', 'shows.html', 'backlog.html', 'faq.html', '404.html'];
+const PAGES = ['index.html', 'games.html', 'books.html', 'manga.html', 'movies.html', 'shows.html', 'anime.html', 'backlog.html', 'faq.html', '404.html'];
 const sw = has('sw.js') ? read('sw.js') : '';
 const version = (sw.match(/var VERSION = '([^']+)'/) || [])[1];
 if (!version) fail.push('sw.js has no VERSION');
@@ -134,9 +135,22 @@ for (const kind of Object.keys(MIN)) {
   const { unpack } = ctx.Shelf;
   const list = (name) => (has(`data/list/${name}.json`) ? JSON.parse(read(`data/list/${name}.json`)) : null);
   const same = (r) => JSON.stringify(Object.keys(r).sort().map((k) => [k, r[k]]));
-  for (const [kind, rows] of Object.entries(CATALOGUE)) {
-    let credits = {};
-    try { credits = source(`${kind}-credits`); } catch {}
+  const SHELVED = Object.keys(CATALOGUE).length === 4 ? shelve(CATALOGUE) : {};
+  // Every title of the catalogues stands on one shelf.
+  const placed = Object.entries(SHELVED).flatMap(([shelf, rows]) => rows.map((r) => `${ctx.Shelf.typeOf(shelf, r)} ${r.id}`));
+  const wanted = Object.entries(CATALOGUE).flatMap(([k, rows]) => rows.map((r) => `${k} ${r.id}`));
+  if (placed.length !== wanted.length || placed.sort().join() !== wanted.sort().join()) fail.push(`the shelves hold ${placed.length} titles, the catalogues ${wanted.length}`);
+  for (const [shelf, least] of Object.entries({ manga: 600, anime: 2000 })) if ((SHELVED[shelf] || []).length < least) fail.push(`${shelf}: ${(SHELVED[shelf] || []).length} titles, expected at least ${least}`);
+  ok.push(`shelves: ${Object.entries(SHELVED).map(([s, rows]) => `${rows.length} ${s}`).join(', ')}, each title on one`);
+  const kept = (what) => Object.fromEntries(Object.keys(CATALOGUE).map((k) => { try { return [k, source(`${k}-${what}`)]; } catch { return [k, null]; } }));
+  const allCredits = kept('credits'), allBackups = kept('trailers');
+  for (const [kind, rows] of Object.entries(SHELVED)) {
+    const credits = ofShelf(kind, rows, allCredits);
+    if (FROM[kind].some((k) => allBackups[k])) {
+      let had = null;
+      try { had = JSON.parse(read(`data/${kind}-trailers.json`)); } catch {}
+      if (JSON.stringify(had) !== JSON.stringify(ofShelf(kind, rows, allBackups))) fail.push(`data/${kind}-trailers.json does not hold this shelf's backup trailers`);
+    }
     const lists = [list(kind), list(`${kind}-now`), list(`${kind}-yt`), list(`${kind}-cast`)];
     if (!lists[0]) { fail.push(`data/list/${kind}.json is missing`); continue; }
     if (lists.some((l) => l && l.s !== lists[0].s)) fail.push(`data/list/${kind}: its files belong to different lists`);
@@ -159,10 +173,10 @@ for (const kind of Object.keys(MIN)) {
     else ok.push(`data/list/${kind}: all ${rows.length} titles read back exactly${people ? `, cast for ${people}, ${faces} with photos` : ''}`);
   }
   try {
-    const s = unpack(list('search'));
+    const s = unpack(list('titles'));
     if (s.length !== total || s.some((x) => !x.id || !x.title || x.kind == null)) fail.push(`the search index holds ${s.length} titles, the catalogues ${total}`);
     else ok.push(`search index covers all ${total} titles`);
-  } catch (e) { fail.push(`data/list/search.json: ${e.message}`); }
+  } catch (e) { fail.push(`data/list/titles.json: ${e.message}`); }
   // Each page and the service worker name the lists by the version they have now.
   const named = ((read('movies.html').match(/name="shelf-data" content="([^"]+)"/) || [])[1] || '').split(',').map((x) => x.split(' '));
   const gone = named.filter(([n, v]) => !has(`data/${n}.json`) || !v || !sw.includes(`/data/${n}.json?v=${v}`));
@@ -178,7 +192,7 @@ for (const kind of Object.keys(MIN)) {
   else ok.push(`${Object.keys(excluded).length} excluded titles stay off the site`);
 }
 
-for (const kind of ['movies', 'shows', 'games']) {
+for (const kind of ['movies', 'shows', 'anime', 'games']) {
   let b;
   try { b = JSON.parse(read(`data/${kind}-trailers.json`)); } catch (e) { if (e.code !== 'ENOENT') fail.push(`data/${kind}-trailers.json: ${e.message}`); continue; }
   // Films and series: backup YouTube ids. Games: Steam videos, [id, path of the stream].

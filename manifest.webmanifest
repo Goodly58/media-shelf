@@ -1,7 +1,7 @@
 {
-  "name": "Shelf · games, books, films and series",
+  "name": "Shelf · games, books, manga, films, series and anime",
   "short_name": "Shelf",
-  "description": "Games, books, films and series ranked by IMDb, Metacritic, Rotten Tomatoes, Steam and Goodreads.",
+  "description": "Games, books, manga, films, series and anime ranked by IMDb, Metacritic, Rotten Tomatoes, Steam, Goodreads and MyAnimeList.",
   "lang": "en",
   "start_url": ".",
   "scope": ".",
@@ -19,7 +19,9 @@
   "shortcuts": [
     { "name": "Games", "url": "games.html" },
     { "name": "Books", "url": "books.html" },
+    { "name": "Manga", "url": "manga.html" },
     { "name": "Films", "url": "movies.html" },
-    { "name": "Series", "url": "shows.html" }
+    { "name": "Series", "url": "shows.html" },
+    { "name": "Anime", "url": "anime.html" }
   ]
 }
