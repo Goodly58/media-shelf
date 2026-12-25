@@ -483,6 +483,23 @@ export function classifyGame(tags) {
   }
   return null;
 }
+/**
+ * A game's cover. On Steam, its upright one (null where the page makes the address from the id
+ * itself), else Metacritic's upright one, else Steam's wide header. Not on Steam, the box art of its
+ * Wikipedia article, else Metacritic's cover, else whatever the article had: a logo, or a picture
+ * from Commons, which has no box art.
+ */
+export function gameArt({ appId, art, wiki, page, had }) {
+  const made = (u) => (u && /\/apps\/\d+\/(library_600x900|header)\.jpg$/.test(u) ? null : u || null);
+  if (appId) {
+    if (!art) return had || null;
+    if (!art.lib && page?.tall) return page.pic;
+    return made(art.lib || art.header);
+  }
+  const boxed = (u) => u && !/logo|wordmark|icon|\/commons\/|\.svg/i.test(u);
+  return boxed(wiki) ? wiki : boxed(had) ? had : page?.pic || wiki || had || null;
+}
+
 export function mergeGames(prevGames, { newApps = [] } = {}) {
   const reviews = loadCache('steam-reviews');
   const tags = loadCache('steam-tags');
@@ -493,8 +510,12 @@ export function mergeGames(prevGames, { newApps = [] } = {}) {
   const mcUser = loadMcUsers();
   const gimg = loadCache('images-games');
   const assets = loadCache('steam-assets');
+  const links = loadCache('steam-links');
   const rows = [];
-  const seenSteam = new Set();
+  // An id Steam knows as another game (Bulletstorm once had Hades' id, and so its score).
+  const wrongId = (p) => Boolean(p.steamId && reviews[p.steamId]?.name && !sameGame(p.title, reviews[p.steamId].name));
+  const linked = prevGames.filter((p) => p.steamId && !wrongId(p));
+  const seenSteam = new Set(linked.map((p) => p.steamId)), scoredAs = new Set(linked.filter((p) => p.mc != null).map((p) => p.steamId));
   const freshMc = (row) => {
     const keys = [row.id, slugify(row.title) + '|' + (row.steamId || ''), row.steamId ? 'steam:' + row.steamId : null].filter(Boolean);
     for (const k of keys) if (mcg[k] && !mcg[k].none) return mcg[k];
@@ -511,14 +532,9 @@ export function mergeGames(prevGames, { newApps = [] } = {}) {
       : (row.tags || []).map((t) => (GAME_NAMES.has(t) ? t : GAME_BY_STEAM.get(t))).filter(Boolean);
     const w = appId && wds[appId];
     if (w && w.wiki) row.wiki = w.wiki;
-    if (!appId && gimg[row.id]?.img && articleMatches(gimg[row.id].wiki, row.title)) row.img = gimg[row.id].img.split('?')[0];
-    // Steam art in a hashed folder needs its exact address; the plain one is derived from the id.
-    const art = appId && assets[appId];
-    if (art) {
-      const pick = art.lib || art.header;
-      row.img = pick && /\/[0-9a-f]{40}\//.test(pick) ? pick : null;
-    }
     const f = freshMc(row);
+    const article = gimg[row.id]?.img && articleMatches(gimg[row.id].wiki, row.title) ? gimg[row.id].img.split('?')[0] : null;
+    row.img = gameArt({ appId, art: appId && assets[appId], wiki: article, page: f && f.cover, had: row.img });
     if (f && f.score != null) { row.mc = f.score; row.mcN = f.n || null; row.mcSlug = f.slug || null; }
     // A game Steam gives no release date (not sold there, or delisted): Metacritic's (on PC first).
     if (!row.day && f && f.day) row.day = f.day;
@@ -529,12 +545,15 @@ export function mergeGames(prevGames, { newApps = [] } = {}) {
   };
 
   for (const p of prevGames) {
-    // An id Steam knows as another game (Bulletstorm once had Hades' id, and so its score) goes, with
-    // all that came with it; the entry takes its own id back below if the game is a popular one.
-    const wrong = p.steamId && reviews[p.steamId]?.name && !sameGame(p.title, reviews[p.steamId].name);
+    // Another game's id goes, with all that came with it; the entry takes its own id back below if
+    // the game is a popular one.
+    const wrong = wrongId(p);
     if (wrong) log(`games: ${p.title} had the Steam id of ${reviews[p.steamId].name}`);
-    const g = wrong ? { ...p, steamId: null, steam: null, steamN: null, tags: [], img: null, day: null, wiki: null, free: null } : p;
-    if (g.steamId) seenSteam.add(g.steamId);
+    const g = wrong ? { ...p, steamId: null, steam: null, steamN: null, tags: [], img: null, day: null, wiki: null, free: null } : { ...p };
+    // Its page on Steam, found by name (game-links.mjs), unless another scored entry has that one.
+    // (One that Metacritic has not scored is the same game under Steam's name: oneEntryEach.)
+    const link = !g.steamId && links[g.id]?.appId;
+    if (link && !scoredAs.has(link)) { g.steamId = link; seenSteam.add(link); scoredAs.add(link); }
     rows.push(finish({
       id: g.id, title: plainTitle(g.title), year: g.year, genres: g.genres,
       steamId: g.steamId || null,

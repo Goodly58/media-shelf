@@ -246,7 +246,15 @@ export function metascore(id, m, owners, old = {}) {
   return of(null, null, null);
 }
 
-/** One game's PC Metascore (falls back to the headline score), and the address its page is at now. */
+/** A page's cover, an upright one where it has one: { pic: its address, tall }, or null. */
+export function coverOf(images) {
+  const l = (images || []).filter((i) => i?.bucketType === 'catalog' && /^\/provider\/[\w/.-]+\.(jpe?g|png|webp)$/i.test(i.bucketPath || '') && i.width >= 150 && i.height >= 150);
+  const tall = (i) => i.height > i.width;
+  const best = l.slice().sort((a, b) => tall(b) - tall(a) || (b.typeName === 'cardImage') - (a.typeName === 'cardImage'))[0];
+  return best ? { pic: 'https://www.metacritic.com/a/img/catalog' + best.bucketPath, tall: tall(best) } : null;
+}
+
+/** One game's PC Metascore (falls back to the headline score), its cover, and the address its page is at now. */
 export async function gameScore(address) {
   const page = await pageAt('games', address, 900);
   if (!page) return null;
@@ -261,7 +269,7 @@ export async function gameScore(address) {
     title: item.title,
     year: item.premiereYear || null,
     day: date(pc?.releaseDate) || date(item.releaseDate),
-    pc: Boolean(pc),
+    pc: Boolean(pc), cover: coverOf(item.images),
   };
 }
 

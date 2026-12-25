@@ -22,6 +22,7 @@ import { resolveCategories } from './categories.mjs';
 import { resolveTrailers } from './trailers.mjs';
 import { refreshRT, findRT } from './rottentomatoes.mjs';
 import { refreshReviews, refreshTags, popularApps, appDetails, refreshAssets } from './steam.mjs';
+import { refreshGameLinks } from './game-links.mjs';
 import { refreshBooks, refreshEditionCovers } from './books.mjs';
 import { resolveTvmaze } from './tvmaze.mjs';
 import { crawlGenreLists } from './goodreads-lists.mjs';
@@ -146,6 +147,9 @@ await Promise.all([
   }),
 ]);
 
+// Steam's page for each game that came from Metacritic without one, before what is read from it below.
+await step('gamelinks', async () => { await refreshGameLinks(before.games.filter((g) => !g.steamId), { budgetMin: BUDGET }); });
+
 // TMDB's poster for each film and series that Wikipedia (and, for series, TVmaze) has no picture for.
 await step('posters', async () => {
   const images = loadCache('images'), tvmaze = loadCache('tvmaze');
@@ -179,7 +183,8 @@ const mcLink = (link, prefix) => (link || '').startsWith(prefix + '/') ? link.sl
 /* ------------------------------------------------- slow rolling refreshes */
 const steamIds = () => {
   const pop = loadCache('steam-popular', []);
-  const have = new Set(before.games.map((g) => g.steamId).filter(Boolean));
+  const links = loadCache('steam-links');
+  const have = new Set(before.games.map((g) => g.steamId || links[g.id]?.appId).filter(Boolean));
   return [...have, ...pop.filter((a) => a.reviews >= MIN_STEAM_REVIEWS && !have.has(a.appId)).map((a) => a.appId)];
 };
 
@@ -277,12 +282,12 @@ await Promise.all([
     const pop = new Map(loadCache('steam-popular', []).map((a) => [a.appId, a]));
     const jobs = before.games.map((g) => ({ key: g.id, title: plainTitle(g.title), year: g.year, appId: g.steamId, slug: g.mcSlug }));
     for (const id of steamIds()) if (!before.games.some((g) => g.steamId === id)) jobs.push({ key: 'steam:' + id, title: plainTitle(pop.get(id)?.name), appId: id });
-    // Due: never asked, asked a month ago, or (for a game Steam gives no release date) asked before
-    // Metacritic's release dates were kept, those first.
-    const steamDays = loadCache('steam-movies');
-    const undated = (j) => mcg[j.key] && !mcg[j.key].none && !('day' in mcg[j.key]) && !(j.appId && steamDays[j.appId]?.day);
-    const due = jobs.filter((j) => j.title && (!mcg[j.key] || mcg[j.key].at < stale || undated(j)))
-      .sort((a, b) => (undated(b) ? 1 : 0) - (undated(a) ? 1 : 0) || (mcg[a.key]?.at || 0) - (mcg[b.key]?.at || 0));
+    // Due: never asked, asked a month ago, or asked before Metacritic's release dates (for a game
+    // Steam gives none) or covers (for one Steam has no upright cover of) were kept, those first.
+    const steamDays = loadCache('steam-movies'), art = loadCache('steam-assets');
+    const lacks = (j) => mcg[j.key] && !mcg[j.key].none && ((!('day' in mcg[j.key]) && !(j.appId && steamDays[j.appId]?.day)) || (!('cover' in mcg[j.key]) && !(j.appId && art[j.appId]?.lib)));
+    const due = jobs.filter((j) => j.title && (!mcg[j.key] || mcg[j.key].at < stale || lacks(j)))
+      .sort((a, b) => (lacks(b) ? 1 : 0) - (lacks(a) ? 1 : 0) || (mcg[a.key]?.at || 0) - (mcg[b.key]?.at || 0));
     const deadline = Date.now() + BUDGET * 60e3;
     const norm = (s) => slugify(String(s).replace(/\s*\(\d{4}\)\s*$/, '')).replace(/-/g, '');
     for (const j of due) {
@@ -293,7 +298,7 @@ await Promise.all([
         try { r = await gameScore(slug); } catch { continue; }
         if (r && r.score != null && norm(r.title) === norm(j.title) && (!j.year || !r.year || Math.abs(r.year - j.year) <= 2)) { hit = r; break; }
       }
-      mcg[j.key] = hit ? { score: hit.score, n: hit.n, slug: hit.slug, day: hit.day || null, at: Date.now() } : { none: true, at: Date.now() };
+      mcg[j.key] = hit ? { score: hit.score, n: hit.n, slug: hit.slug, day: hit.day || null, cover: hit.cover, at: Date.now() } : { none: true, at: Date.now() };
     }
     saveCache('mc-games', mcg);
   }),
@@ -316,8 +321,8 @@ await Promise.all([
 
 await step('gameart', async () => {
   // Non-Steam games: the lead image of their Wikipedia article.
-  const gimg = loadCache('images-games');
-  const missing = before.games.filter((g) => !g.steamId && !g.img && !gimg[g.id]);
+  const gimg = loadCache('images-games'), links = loadCache('steam-links');
+  const missing = before.games.filter((g) => !g.steamId && !links[g.id]?.appId && !g.img && !gimg[g.id]);
   for (const g of missing.slice(0, 300)) {
     const hits = await searchArticle(`${g.title} video game`);
     const hit = hits.find((h) => articleMatches(h, g.title));

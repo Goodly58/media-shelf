@@ -21,6 +21,9 @@ import { userOf, matchScreen, isOwn, ownPages, notOwn, slugMC, movedTo, nextPage
 import { coverStem } from '../scripts/refresh/covers.mjs';
 import { steamTrailers, steamDate, steamDay } from '../scripts/refresh/gametrailers.mjs';
 import { category } from '../scripts/refresh/awards.mjs';
+import { likeness, pickPage } from '../scripts/refresh/game-links.mjs';
+import { coverOf } from '../scripts/refresh/metacritic.mjs';
+import { gameArt } from '../scripts/refresh/merge.mjs';
 
 let pass = 0, fail = 0;
 function ok(label, cond, detail) {
@@ -578,6 +581,25 @@ setCoverFiles(books);
 ok('a new cover not kept yet leaves the old one standing in', books[0].cv === had, books[0].cv);
 ok('once the new cover is kept, it takes over', books[1].cv === other, books[1].cv);
 ok('no cover kept, none named', books[2].cv === null, books[2].cv);
+
+console.log('games without a page on Steam');
+ok('the same name, whatever its capitals and marks', [['Ragnarock', 'Ragnarock'], ['Super Mega Baseball 4', 'Super Mega Baseball\u2122 4'], ['Final Fantasy Tactics: The Ivalice Chronicles', 'FINAL FANTASY TACTICS - The Ivalice Chronicles'], ['Fortified!', 'Fortified'], ['DAVE THE DIVER: In the Jungle', 'DAVE THE DIVER - In the Jungle Content Pack']].every(([a, b]) => likeness(a, b) === 'same'));
+ok('a longer one only adds a line of its own', [['Audica', 'AUDICA: Rhythm Shooter'], ['Shadowhand', 'Shadowhand: RPG Card Game'], ['Tr\u00fcberbrook', 'Truberbrook / Tr\u00fcberbrook'], ['Kingdom Rush Vengeance', 'Kingdom Rush Vengeance - Tower Defense']].every(([a, b]) => likeness(a, b) === 'longer'));
+ok('and the rest are other games', [['Fuser', 'FUSER Demo'], ['Fuser', 'Fuse Rush'], ['SimCity', 'SimCity\u2122 4 Deluxe Edition'], ['Duelyst', 'Duelyst II'], ['Alone in the Dark', 'Alone in the Dark (2008)'], ['Vertigo 2', 'Vertigo 2 Soundtrack'], ['\u4e09\u56fd', '\u6218']].every(([a, b]) => likeness(a, b) === null));
+const pg = (id, like, year, type = 'game', more = {}) => ({ id, like, year, type, ...more });
+ok('the one out about when Metacritic says', pickPage(2024, [pg(1, 'same', 2008), pg(2, 'same', 2024)]).id === 2 && pickPage(2016, [pg(1, 'same', 2022)]) === null && pickPage(2019, [pg(1, 'same', 2021)]).id === 1 && pickPage(null, [pg(1, 'same', 2021)]).id === 1);
+ok('an add-on only by its own name, a demo or a soundtrack never', pickPage(2026, [pg(1, 'same', 2026, 'dlc')]).id === 1 && pickPage(2026, [pg(1, 'longer', 2026, 'dlc')]) === null && pickPage(2026, [pg(1, 'same', 2026, 'demo'), pg(2, 'same', 2026, 'music')]) === null && pickPage(2026, [pg(1, 'same', 2026, 'dlc'), pg(2, 'same', 2026)]).id === 2);
+ok('a longer name in the same year, and only one of them', pickPage(2019, [pg(1, 'longer', 2019), pg(2, 'longer', 2021)]).id === 1 && pickPage(2019, [pg(1, 'longer', 2019), pg(2, 'longer', 2019)]) === null && pickPage(2019, [pg(1, 'longer', 2020)]) === null && pickPage(null, [pg(1, 'longer', 2020)]) === null);
+ok('nothing not out yet, nor for adults only', pickPage(2026, [pg(1, 'same', 2026, 'game', { comingSoon: true })]) === null && pickPage(2026, [pg(1, 'same', 2026, 'game', { adult: true })]) === null);
+
+console.log('games\' covers');
+const shot = (path, width, height, typeName = 'mainImage') => ({ bucketType: 'catalog', bucketPath: path, width, height, typeName });
+ok('Metacritic\'s upright cover before its wide one', coverOf([shot('/provider/6/12/a.jpg', 1024, 1024), shot('/provider/6/3/b.jpg', 1148, 1436, 'cardImage')]).pic === 'https://www.metacritic.com/a/img/catalog/provider/6/3/b.jpg' && coverOf([shot('/provider/6/12/a.jpg', 460, 215)]).tall === false);
+ok('no picture, a tiny one or an odd address: none', coverOf([]) === null && coverOf(undefined) === null && coverOf([shot('/provider/6/3/a.jpg', 60, 90), shot('/provider/6/3/a b".jpg', 600, 900), { ...shot('/x.jpg', 600, 900), bucketType: 'other' }]) === null);
+const steamArt = 'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/', page = { pic: 'mc.jpg', tall: true }, box = 'https://upload.wikimedia.org/wikipedia/en/1/1a/Game_cover.jpg', logo = 'https://upload.wikimedia.org/wikipedia/en/3/35/Hex_Shards_of_Fate_logo.png';
+ok('on Steam: its upright cover, by address only where the id does not give it', gameArt({ appId: 1, art: { lib: steamArt + '1/library_600x900.jpg' }, page, had: 'old' }) === null && gameArt({ appId: 1, art: { lib: steamArt + '1/portrait.png' }, page }) === steamArt + '1/portrait.png' && gameArt({ appId: 1, art: { lib: steamArt + '1/' + 'a'.repeat(40) + '/library_600x900.jpg' }, page }).includes('/aaaa'));
+ok('without one there, Metacritic\'s if it is upright, else Steam\'s wide one', gameArt({ appId: 1, art: { lib: null, header: steamArt + '1/header.jpg' }, page }) === 'mc.jpg' && gameArt({ appId: 1, art: { lib: null, header: steamArt + '1/' + 'b'.repeat(40) + '/header.jpg' }, page: { pic: 'mc.jpg', tall: false } }).includes('/bbbb') && gameArt({ appId: 1, art: null, had: 'old' }) === 'old');
+ok('not on Steam: box art, then Metacritic\'s, then a logo', gameArt({ wiki: box, page }) === box && gameArt({ wiki: logo, page }) === 'mc.jpg' && gameArt({ wiki: logo }) === logo && gameArt({ wiki: null, page }) === 'mc.jpg' && gameArt({ had: box, page }) === box && gameArt({ had: 'https://upload.wikimedia.org/wikipedia/commons/0/04/Swan.jpg', page }) === 'mc.jpg' && gameArt({}) === null);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
