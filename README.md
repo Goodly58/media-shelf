@@ -79,7 +79,7 @@ Every number is read from its source by `scripts/refresh/`. Nothing is typed in,
 | **Rotten Tomatoes** | The Tomatometer and the Popcornmeter |
 | **Steam** | Review scores and counts, tags, release dates, covers and trailers of games |
 | **Goodreads** | Book ratings, shelves, first publication dates, new books from its genre lists |
-| **MyAnimeList · AniList** | Scores of anime and manga, and how many have them on their lists |
+| **MyAnimeList · AniList** | Scores of anime and manga, how many have them on their lists, and the genres and themes of manga (AniList) |
 | **Wikidata · Wikipedia** | Links between sites, awards, subgenres and themes, posters and summaries |
 | **TMDB · KinoCheck · YouTube** | Trailers, cast photos, release dates, posters Wikipedia lacks |
 | **TVmaze · Open Library** | Series posters, book covers |
@@ -113,7 +113,7 @@ Every Monday a GitHub Action re-reads the sources, commits the new data and rede
 | KinoCheck, YouTube | More trailers, up to two backups per title; every video in use is checked with YouTube's oEmbed each month |
 | Open Library | Book covers, fetched once, shrunk to WebP and kept in `covers/`, so they load from GitHub's CDN |
 
-Genres and themes come from one curated list, `scripts/refresh/taxonomy.mjs`, matched against Wikipedia categories for films and series ("2010s satirical films"), Steam's tags for games and Goodreads' shelves for books.
+Genres and themes come from one curated list, `scripts/refresh/taxonomy.mjs`, matched against Wikipedia categories for films and series ("2010s satirical films"), Steam's tags for games, Goodreads' shelves for books and AniList's genres and tags for manga.
 
 The slow sources are re-checked a slice at a time, oldest first, so the whole catalogue is re-verified every few weeks. `scripts/refresh/health.mjs` flags a site failing most of its requests, a source answering far less often than usual, and a crawl or catalogue that shrank sharply; each run's table is in its summary.
 

@@ -1,7 +1,7 @@
 /* Unit tests for the refresh pipeline's matching and cleaning rules. No
    network: these are the pure functions that decide what gets written. */
 import fs from 'node:fs';
-import { slugify, broadGenres, articleMatches, classifyGame, bookGenre, shapeGrid, setCoverFiles, isVideoExtra, mergeCredits, firstOfRel, plainTitle, sameGame, oneEntryEach, onePerPage, rtPage, tidy, volume, laterVolumes, bookYear, lendPosters, authorName, foldDubs, fanScores } from '../scripts/refresh/merge.mjs';
+import { slugify, broadGenres, articleMatches, classifyGame, bookGenre, shapeGrid, setCoverFiles, isVideoExtra, mergeCredits, firstOfRel, plainTitle, sameGame, oneEntryEach, onePerPage, rtPage, tidy, mangaKinds, volume, laterVolumes, bookYear, lendPosters, authorName, foldDubs, fanScores } from '../scripts/refresh/merge.mjs';
 import { parseMalList, parseMalPage, pickAnime, pickManga, fitManga, sameAuthor, entry, key, doubles, popularAnime, FIXED as FANS } from '../scripts/refresh/fans.mjs';
 import { MANGA, mangaTitle, seriesKey, shelfTitle, mangaFound, mangaToRead, listManga } from '../scripts/refresh/manga.mjs';
 import { wanted, asOne, questions, likeAuthor, fitting, titleFor, firstVolume, likedManga } from '../scripts/refresh/manga-lookup.mjs';
@@ -13,7 +13,7 @@ import { tmdbPoster } from '../scripts/refresh/posters.mjs';
 import { releaseInfo, releaseDue, service, primaryDay, VERSION } from '../scripts/refresh/releases.mjs';
 import { publishedOn } from '../scripts/refresh/books.mjs';
 import { reviewSummary, tagsOf, listed } from '../scripts/refresh/steam.mjs';
-import { screenTags, screenBroad, screenCountries, gameTags, bookGenres, bookTags, clientTaxonomy } from '../scripts/refresh/taxonomy.mjs';
+import { screenTags, screenBroad, screenCountries, gameTags, bookGenres, bookTags, mangaWords, mangaWordsOfBook, inMangaWords, clientTaxonomy } from '../scripts/refresh/taxonomy.mjs';
 import { fold } from '../scripts/refresh/lib.mjs';
 import { assess } from '../scripts/refresh/health.mjs';
 import { pickTrailer, pickTrailers, kinoPick, kinoRanked, tmdbPick, tmdbRanked } from '../scripts/refresh/trailers.mjs';
@@ -60,10 +60,17 @@ ok('Goodreads shelves give genres', JSON.stringify(bookGenres(shelves, ['Horror'
 ok('no shelves keeps the fallback genre', JSON.stringify(bookGenres(null, ['Horror'])) === '["Horror"]');
 ok('shelves give subgenre tags', bookTags(shelves, []).includes('Epic Fantasy'), bookTags(shelves, []));
 const tax = clientTaxonomy();
-ok('every shelf has a picker taxonomy', ['movies', 'shows', 'games', 'books'].every((k) => tax[k].length > 5));
+ok('every shelf has a picker taxonomy', ['movies', 'shows', 'games', 'books', 'manga'].every((k) => tax[k].length > 5));
 const seen = new Set(), dupes = [];
 for (const [, list] of tax.movies) for (const x of list) { if (seen.has(x)) dupes.push(x); seen.add(x); }
 ok('no theme sits in two groups', !dupes.length, dupes);
+const themes = tax.manga.flatMap((g) => g[1]);
+ok('nor one of a manga', new Set(themes).size === themes.length, themes.filter((x, i) => themes.indexOf(x) !== i));
+const onePiece = mangaWords({ g: ['Comedy', 'Action', 'Mahou Shoujo', 'Unheard Of'], t: ['Pirates', 'Male Protagonist', 'Shounen', "Boys' Love", 'Robots', 'Artificial Intelligence'] });
+ok("a manga's genres and themes are AniList's in the site's words, who it is for first", JSON.stringify(onePiece) === `{"genres":["Action","Comedy","Magical Girl"],"tags":["Shounen","Pirates","Boys' Love","LGBTQ","AI & Robots"]}`, onePiece);
+const shelved = mangaWordsOfBook(['Manga & Comics', 'Graphic Novels', 'Science Fiction', 'Romance'], ['Teen', 'Humor & Satire', 'Vampires', 'Food Writing']);
+ok("and Goodreads' for one it does not have", JSON.stringify(shelved) === '{"genres":["Sci-Fi","Romance","Comedy"],"tags":["Vampires","Food"]}', shelved);
+ok('said again, they stay as they are', JSON.stringify(mangaWordsOfBook(onePiece.genres, onePiece.tags)) === JSON.stringify(onePiece) && inMangaWords(onePiece.genres, onePiece.tags) && !inMangaWords(['Horror'], ['Teen']) && !inMangaWords(['Young Adult']) && !inMangaWords([]));
 
 console.log('genres');
 const g = broadGenres(['superhero film', 'action film', 'crime film', 'drama television series', 'science fiction film']);
@@ -458,6 +465,9 @@ ok('a special, or a short of 40 minutes, is a film', animeFilm('tvSpecial', NaN)
 const many = Array.from({ length: 30 }, (_, i) => ({ genres: [], tags: ['Anime', ...(i < 5 ? Array.from({ length: 14 }, (_, j) => 'T' + j) : [])] }));
 tidy(many);
 ok('Anime stays on a title with more tags than are kept', many[0].tags.length === 12 && many[0].tags.includes('Anime') && many[9].tags.join() === 'Anime', many[0].tags);
+const mangaRows = Array.from({ length: 9 }, (_, i) => ({ genres: ['Manga & Comics'], tags: i < 3 ? ['Shounen', 'Zed', 'Magic'] : ['Shounen', 'Magic'] }));
+tidy(mangaRows);
+ok("a manga's themes stay in order", mangaRows[0].tags.join() === 'Shounen,Zed,Magic', mangaRows[0].tags);
 const few = [{ tags: ['Anime', 'Rare'] }];
 tidy(few);
 ok('and however few titles have it', few[0].tags.join() === 'Anime', few[0].tags);
@@ -502,6 +512,12 @@ ok('and one that comes in later has none either', doubles([{ id: 'a', title: 'Sm
 const liked = popularAnime(100, { hand: { tt7: 2, tt8: 0 }, links: { tt1: [1, 2], tt2: [1], tt3: [9] }, list: { 1: { t: 'Arakawa', y: 2010, n: 50 }, 2: { t: 'Nurarihyon no Mago', y: 2010, n: 100 } } });
 ok('the anime that enough people have on their lists: by any entry linked to them, the one set by hand, or their name and year', ['tt1', 'tt2', 'tt3', 'tt7', 'tt8'].map((id) => liked({ id, title: 'Nurarihyon no Mago', year: 2010 })).join() === 'true,false,false,true,false' && liked({ id: 'tt4', title: 'Nura', original: 'Nurarihyon no mago', year: 2011 }) && !liked({ id: 'tt5', title: 'Nurarihyon no Mago', year: 2015 }) && !liked({ id: 'tt6', title: 'Arakawa', year: 2010 }));
 ok('an entry as AniList gives it', JSON.stringify(entry({ id: 1, idMal: 2, format: 'TV', title: { english: null, romaji: 'R', native: 'N' }, synonyms: ['S'], startDate: { year: 2001 }, averageScore: null, popularity: 7 })) === '{"id":1,"mal":2,"f":"TV","y":2001,"s":null,"n":7,"ro":"R","own":["R","N"],"names":["R","N","S"]}');
+const said = (name, rank, more) => ({ name, rank, isAdult: false, isGeneralSpoiler: false, isMediaSpoiler: false, ...more });
+const told = entry({ id: 1, title: { romaji: 'R' }, genres: ['Action'], tags: [said('Guns', 70), said('Shounen', 95), said('Maids', 59), said('Tragedy', 90, { isGeneralSpoiler: true }), said('Gods', 90, { isMediaSpoiler: true }), said('Nudity', 90, { isAdult: true })] });
+ok("a manga's tags are those that fit it and give nothing away, best first", told.g.join() === 'Action' && told.t.join() === 'Shounen,Guns', told);
+const asRow = (genres, tags) => ({ genres: ['Manga & Comics', ...genres], tags }), byShelves = asRow(['Graphic Novels', 'Horror'], ['Teen']);
+ok("a manga's genres: AniList's, else those it had from there, else its shelves'", [[{ g: ['Drama'], t: ['Josei'] }, asRow(['Action'], ['Shounen'])], [null, asRow(['Action'], ['Shounen'])], [null, byShelves], [{ g: ['Hentai'], t: [] }, undefined]]
+  .map(([about, had]) => { const k = mangaKinds(byShelves, about, had); return `${k.genres.slice(1)}/${k.tags}`; }).join(' ') === 'Drama/Josei Action/Shounen Horror/ Horror/');
 ok('fans.json: ids on both sides', Object.entries(FANS.anime).every(([a, b]) => /^tt\d{7,}$/.test(a) && Number.isInteger(b)) && Object.entries(FANS.manga).every(([a, b]) => /^[a-z0-9-]+$/.test(a) && Number.isInteger(b)));
 ok('scores not looked for yet stay as they were; ones that are gone go', fanScores(null, { mal: 8, malN: 5, malId: 1 }).mal === 8 && fanScores({ mal: null }, { mal: 8 }).mal === null);
 ok('an entry MyAnimeList was not read for keeps the score it had, unless it is another entry now', fanScores({ mal: null, malId: 1, al: 80, unread: true }, { mal: 8, malN: 5, malId: 1 }).mal === 8 && fanScores({ mal: null, malId: 1, al: 80, unread: true }, { mal: 8, malN: 5, malId: 1 }).al === 80 && fanScores({ mal: null, malId: 2, unread: true }, { mal: 8, malId: 1 }).mal === null && fanScores({}, { mal: 8, malId: 1 }).mal === null);
@@ -567,7 +583,7 @@ ok('manga.json: Goodreads ids, each a first volume or a whole book, none listed 
 ok('a name it gives is one it keeps', Object.values(MANGA.names).every((n) => mangaTitle(n).name === n), Object.values(MANGA.names).filter((n) => mangaTitle(n).name !== n));
 // Popular manga looked up by name.
 const top = { 1: { t: 'Here', f: 'Manga', n: 90000 }, 2: { t: 'Domestic na Kanojo', f: 'Manga', n: 130000 }, 3: { t: 'Prose', f: 'Light Novel', n: 90000 }, 4: { t: 'Little Known', f: 'Manga', n: 9000 }, 5: { t: 'Holyland', f: 'Manga', n: 100000 }, 582: { t: 'Kodomo no Jikan', f: 'Manga', n: 40000 }, 7: { n: 50000 } };
-ok('looked up are the popular ones no book goes by, best known first: no novels, none kept off by hand', wanted(top, new Set([1])).join() === '2,5', wanted(top, new Set([1])));
+ok('looked up are the popular ones no book goes by, best known first: no novels, none left out by hand', wanted(top, new Set([1])).join() === '2,5', wanted(top, new Set([1])));
 const onAniList = (id, y, en, ro, na, who, more = {}) => ({ id, y, n: 5, s: 70, f: 'MANGA', en, ro, names: [en, ro, na].filter(Boolean), who, ...more });
 const kanojo = asOne([onAniList(9, 2020, 'Domestic Girlfriend: Extra', 'X', 'Y', ['Kei Sasuga']), onAniList(8, 2014, 'Domestic Girlfriend', 'Domestic na Kanojo', 'ドメスティックな彼女', ['Kei Sasuga'])]);
 ok('two entries on AniList for one are one, by the first', kanojo.al === 8 && kanojo.en === 'Domestic Girlfriend' && kanojo.names.length === 6 && kanojo.who.join() === 'Kei Sasuga', kanojo);
@@ -606,7 +622,7 @@ ok('and the two stay two', listManga(ms, mangaFound({}, readLiked, liked2).filte
 ms = [{ id: 'a', title: 'Suzuka, Vol. 1', author: 'Kouji Seo', gr: '81', ratings: 900, genres: M, malId: 430 }, { id: 'b', title: 'Fuuka, Vol. 1', author: 'Kouji Seo', gr: '82', ratings: 901, genres: M, malId: 67019 }, { id: 'c', title: 'Suzuka Deutsch, Vol. 1', author: 'Kouji Seo', gr: '83', ratings: 900, genres: M }];
 listManga(ms, [], rowOf);
 ok('two of one author with as many ratings stay two where MyAnimeList has them as two', ms.map((r) => r.id).join() === 'a,b' && ms[0].was.join() === 'c', ms.map((r) => r.id));
-ok('manga kept off: a MyAnimeList id, a title and why', Object.entries(MANGA.not).every(([id, w]) => /^\d+$/.test(id) && w.length === 2 && w.every(Boolean)));
+ok('manga not looked up: a MyAnimeList id and a title', Object.entries(MANGA.not).every(([id, t]) => /^\d+$/.test(id) && t && typeof t === 'string'));
 const listPage = `<tr itemscope itemtype="http://schema.org/Book"><a href="/book/show/77.X"></a><span itemprop='name' role='heading' aria-level='4'>Akira, Vol. 1</span><a class="authorName" href="#"><span itemprop="name">Katsuhiro Otomo</span></a> 4.40 avg rating &mdash; 41,762 ratings</tr>`;
 const shelfPage = `<div class="elementList" style="x"><a class="bookTitle" href="/book/show/88-nana">Nana, Vol. 1 (Paperback)</a><a class="authorName" itemprop="url" href="#"><span itemprop="name">Ai Yazawa</span></a> (shelved 5 times as <em>manga</em>)<br/> avg rating 4.27 —\n 84,142 ratings</div>`;
 ok("a list's books and a shelf's", JSON.stringify(parseList(listPage + shelfPage).map((b) => [b.gr, b.title, b.author, b.rating, b.count]).sort()) === JSON.stringify([['77', 'Akira, Vol. 1', 'Katsuhiro Otomo', 4.4, 41762], ['88', 'Nana, Vol. 1 (Paperback)', 'Ai Yazawa', 4.27, 84142]]), parseList(listPage + shelfPage));

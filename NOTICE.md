@@ -49,7 +49,7 @@ Scores come from **IMDb** (the official IMDb datasets, used for personal and
 non-commercial purposes), **Metacritic**, **Rotten Tomatoes**, **Steam**,
 **Goodreads**, **IGN**, **MyAnimeList** and **AniList**. Links between titles and their pages come from
 **Wikidata** (CC0). Subgenres, themes and countries of films and series are
-derived from the categories of their **Wikipedia** articles. The refresh pipeline in `scripts/refresh/` reads each score
+derived from the categories of their **Wikipedia** articles, those of manga from **AniList**. The refresh pipeline in `scripts/refresh/` reads each score
 from its source and records nothing it could not read there.
 
 This project is not affiliated with, endorsed by, or connected to any of the

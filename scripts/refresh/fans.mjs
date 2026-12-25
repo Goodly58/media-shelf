@@ -71,6 +71,11 @@ export async function crawlMal(kind, { least, maxPages = 200, budgetMin = 20 } =
 
 const FIELDS = 'id idMal format isAdult title{english romaji native} synonyms startDate{year} averageScore popularity';
 const STAFF = ' staff(perPage:8){edges{role node{name{full native alternative}}}}';
+// What a manga is about, for its genres and themes (taxonomy.mjs). An anime's are IMDb's and Wikipedia's.
+const ABOUT = ' genres tags{name rank isAdult isGeneralSpoiler isMediaSpoiler}';
+const fieldsOf = (type) => FIELDS + (type === 'MANGA' ? STAFF + ABOUT : '');
+// AniList's readers vote on how well a tag fits, out of 100.
+const FITS = 60;
 // 30 requests a minute while its API is short of room (90 as a rule), and every list in a request counts as one.
 let next = 0;
 async function ask(query, variables, lists = 1) {
@@ -82,13 +87,15 @@ async function ask(query, variables, lists = 1) {
   if (!json?.data) throw new Error(`AniList: ${json?.errors?.[0]?.message || 'no answer'}`);
   return json.data;
 }
-/** An entry as kept: { id, mal, f, y, s, n, en, ro, own, names, who }: its own names, and those with the others people know it by. */
+/** An entry as kept: { id, mal, f, y, s, n, en, ro, own, names, who, g, t }: its own names, and those with the others people know it by; its genres, and the tags that fit it and give nothing away, best first. */
 export function entry(m) {
   const own = [m.title?.english, m.title?.romaji, m.title?.native].filter(Boolean);
   return { id: m.id, mal: m.idMal || null, f: m.format, y: m.startDate?.year || null, s: m.averageScore || null, n: m.popularity || 0, adult: m.isAdult || undefined,
     en: m.title?.english || undefined, ro: m.title?.romaji || undefined,
     own, names: [...own, ...(m.synonyms || []).filter(Boolean)],
-    who: m.staff ? m.staff.edges.filter((e) => /story|art|original|illustration|creator/i.test(e.role)).flatMap((e) => [e.node.name.full, e.node.name.native, ...(e.node.name.alternative || [])]).filter(Boolean) : undefined };
+    who: m.staff ? m.staff.edges.filter((e) => /story|art|original|illustration|creator/i.test(e.role)).flatMap((e) => [e.node.name.full, e.node.name.native, ...(e.node.name.alternative || [])]).filter(Boolean) : undefined,
+    g: m.genres?.length ? m.genres : undefined,
+    t: m.tags ? m.tags.filter((t) => t.rank >= FITS && !t.isAdult && !t.isGeneralSpoiler && !t.isMediaSpoiler).sort((a, b) => b.rank - a.rank).map((t) => t.name) : undefined };
 }
 // Its search finds nothing for a name with an accent it does not have itself.
 const bare = (s) => s.normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
@@ -99,7 +106,7 @@ export async function byIds(type, field, ids) {
   const out = new Map();
   // Its pages hold 50, which leaves room for those that are two.
   for (const some of chunk([...new Set(ids)], field === 'id' ? 50 : 40)) {
-    const d = await ask(`query($ids:[Int]){Page(perPage:50){media(${field}_in:$ids,type:${type}){${FIELDS}${type === 'MANGA' ? STAFF : ''}}}}`, { ids: some });
+    const d = await ask(`query($ids:[Int]){Page(perPage:50){media(${field}_in:$ids,type:${type}){${fieldsOf(type)}}}}`, { ids: some });
     for (const m of d.Page.media) { const id = field === 'id' ? m.id : m.idMal; out.set(id, [...(out.get(id) || []), entry(m)]); }
   }
   return out;
@@ -109,7 +116,7 @@ async function search(type, names) {
   const out = [];
   for (const some of chunk(names, 5)) {
     const vars = some.map((_, i) => `$q${i}:String`).join(',');
-    const body = some.map((_, i) => `a${i}:Page(perPage:10){media(search:$q${i},type:${type}${type === 'MANGA' ? ',format_not:NOVEL' : ''}){${FIELDS}${type === 'MANGA' ? STAFF : ''}}}`).join(' ');
+    const body = some.map((_, i) => `a${i}:Page(perPage:10){media(search:$q${i},type:${type}${type === 'MANGA' ? ',format_not:NOVEL' : ''}){${fieldsOf(type)}}}`).join(' ');
     const d = await ask(`query(${vars}){${body}}`, Object.fromEntries(some.map((q, i) => ['q' + i, q])), some.length);
     some.forEach((_, i) => out.push(d['a' + i].media.map(entry)));
   }
@@ -207,14 +214,14 @@ export function namesOf(type, t) {
 /**
  * Finds each title's entry on AniList and reads its scores. anime: [{ id, kind, title, alt, year }]; manga:
  * [{ id, title, author, year }], each with alId and malId where the last run left it them. Cache 'fans':
- * { id: { mal, al, s, n, at } or { none, at }; hand: by fans.json }: the two sites' ids, AniList's score and how many have it
- * on their list. MyAnimeList's are in its own. A title that was not found is looked for again after a month.
+ * { id: { mal, al, s, n, g, t, at } or { none, at }; hand: by fans.json }: the two sites' ids, AniList's score and how many have it
+ * on their list, and a manga's genres and tags there. MyAnimeList's are in its own. A title that was not found is looked for again after a month.
  */
 export async function refreshAniList({ anime, manga }, { budgetMin = 25 } = {}) {
   const until = Date.now() + budgetMin * 60e3, cache = loadCache('fans'), now = Date.now(), stale = now - 30 * 864e5;
   let wd, wrong = null, missed = 0;
   try { wd = await wikidataIds(); } catch (e) { wd = loadCache('fans-wikidata'); wrong = e; }
-  const set = (id, e) => { cache[id] = e ? { mal: e.mal, al: e.id, s: e.s, n: e.n, f: e.f, y: e.y, name: e.names[0], at: now } : { none: true, at: now }; };
+  const set = (id, e) => { cache[id] = e ? { mal: e.mal, al: e.id, s: e.s, n: e.n, f: e.f, y: e.y, name: e.names[0], g: e.g, t: e.t, at: now } : { none: true, at: now }; };
   for (const [type, all, fixed] of [['ANIME', anime, FIXED.anime], ['MANGA', manga, FIXED.manga]]) {
     // One no longer set by hand is looked for like any other.
     const titles = all.map((t) => { if (t.id in fixed || !cache[t.id]?.hand) return t; cache[t.id] = { at: 0 }; return { ...t, alId: null, malId: null }; });
@@ -300,7 +307,7 @@ export async function refreshMalPages({ anime, manga }, { budgetMin = 15 } = {})
 
 /**
  * The scores by title, ready to ask: { mal, malN, malId, al, alN, alId } for a title's id, or null before it has
- * been looked for. unread: MyAnimeList has it, but that entry's score has not been read.
+ * been looked for. unread: MyAnimeList has it, but that entry's score has not been read. about: { g, t }, a manga's genres and tags.
  */
 export function loadFans() {
   const cache = loadCache('fans'), lists = { anime: loadCache('mal-anime'), manga: loadCache('mal-manga') };
@@ -308,7 +315,7 @@ export function loadFans() {
     const c = cache[id];
     if (!c) return null;
     const m = (c.mal && lists[kind][c.mal]) || {};
-    return { mal: m.s ?? null, malN: m.s != null ? m.n || null : null, malId: c.mal ?? null, al: c.s ?? null, alN: c.s != null ? c.n || null : null, alId: c.al ?? null, unread: Boolean(c.mal) && !lists[kind][c.mal] };
+    return { mal: m.s ?? null, malN: m.s != null ? m.n || null : null, malId: c.mal ?? null, al: c.s ?? null, alN: c.s != null ? c.n || null : null, alId: c.al ?? null, unread: Boolean(c.mal) && !lists[kind][c.mal], about: c.g ? { g: c.g, t: c.t } : null };
   };
 }
 

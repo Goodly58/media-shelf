@@ -6,6 +6,8 @@
    Games:             Steam's player tags, by exact name.
    Books:             Goodreads genre shelves, by name; a few high-precision
                       Open Library subjects when a book has no shelves yet.
+   Manga:             AniList's genres and tags, by exact name; Goodreads'
+                      shelves for one AniList does not have.
 
    One list per medium keeps the picker, the data and the tests in step. */
 
@@ -437,6 +439,84 @@ export function bookTags(goodreadsShelves, olSubjects) {
   return out;
 }
 
+/* ----------------------------------------------------------------- manga */
+
+// [AniList's genre, the name it has here]. (What is for adults only is not listed at all.)
+export const MANGA_GENRES = [...['Action', 'Adventure', 'Comedy', 'Drama', 'Ecchi', 'Fantasy', 'Horror', 'Mecha', 'Music', 'Mystery',
+  'Psychological', 'Romance', 'Sci-Fi', 'Slice of Life', 'Sports', 'Supernatural', 'Thriller'].map((g) => [g, g]), ['Mahou Shoujo', 'Magical Girl']];
+
+export const MANGA_GROUPS = ['Demographic', 'Action & Adventure', 'Fantasy & Supernatural', 'Sci-Fi', 'Horror', 'Mystery & Thriller', 'Romance',
+  'Drama & Psychological', 'Comedy', 'Slice of Life', 'Sports & Music', 'Setting & Style'];
+
+// [AniList's tag, theme, group]. One tag can be two themes, and two tags one.
+export const MANGA_TAGS = [
+  ['Shounen', 'Shounen', 'Demographic'], ['Shoujo', 'Shoujo', 'Demographic'], ['Seinen', 'Seinen', 'Demographic'], ['Josei', 'Josei', 'Demographic'],
+  ['Super Power', 'Superpowers', 'Action & Adventure'], ['Swordplay', 'Swordplay', 'Action & Adventure'], ['Martial Arts', 'Martial Arts', 'Action & Adventure'],
+  ['Guns', 'Guns', 'Action & Adventure'], ['Survival', 'Survival', 'Action & Adventure'], ['War', 'War', 'Action & Adventure'],
+  ['Military', 'Military', 'Action & Adventure'], ['Revenge', 'Revenge', 'Action & Adventure'], ['Assassins', 'Assassins', 'Action & Adventure'],
+  ['Battle Royale', 'Battle Royale', 'Action & Adventure'], ['Death Game', 'Death Game', 'Action & Adventure'], ['Samurai', 'Samurai', 'Action & Adventure'],
+  ['Ninja', 'Ninja', 'Action & Adventure'], ['Anti-Hero', 'Anti-Hero', 'Action & Adventure'], ['Fugitive', 'On the Run', 'Action & Adventure'],
+  ['Espionage', 'Spy', 'Action & Adventure'], ['Superhero', 'Superheroes', 'Action & Adventure'], ['Pirates', 'Pirates', 'Action & Adventure'],
+  ['Dungeon', 'Dungeons', 'Action & Adventure'], ['Travel', 'Travel', 'Action & Adventure'],
+  ['Isekai', 'Isekai', 'Fantasy & Supernatural'], ['Magic', 'Magic', 'Fantasy & Supernatural'], ['Urban Fantasy', 'Urban Fantasy', 'Fantasy & Supernatural'],
+  ['Demons', 'Demons', 'Fantasy & Supernatural'], ['Gods', 'Gods', 'Fantasy & Supernatural'], ['Youkai', 'Yokai', 'Fantasy & Supernatural'],
+  ['Vampire', 'Vampires', 'Fantasy & Supernatural'], ['Ghost', 'Ghosts', 'Fantasy & Supernatural'], ['Witch', 'Witches', 'Fantasy & Supernatural'],
+  ['Dragons', 'Dragons', 'Fantasy & Supernatural'], ['Elf', 'Elves', 'Fantasy & Supernatural'], ['Angels', 'Angels', 'Fantasy & Supernatural'],
+  ['Werewolf', 'Werewolves', 'Fantasy & Supernatural'], ['Mermaid', 'Mermaids', 'Fantasy & Supernatural'], ['Mythology', 'Mythology', 'Fantasy & Supernatural'],
+  ['Curses', 'Curses', 'Fantasy & Supernatural'], ['Exorcism', 'Exorcism', 'Fantasy & Supernatural'], ['Shapeshifting', 'Shapeshifting', 'Fantasy & Supernatural'],
+  ['Cultivation', 'Cultivation', 'Fantasy & Supernatural'], ['Villainess', 'Villainess', 'Fantasy & Supernatural'], ['Fairy Tale', 'Fairy Tale', 'Fantasy & Supernatural'],
+  ['Dystopian', 'Dystopian', 'Sci-Fi'], ['Post-Apocalyptic', 'Post-Apocalyptic', 'Sci-Fi'], ['Space', 'Space', 'Sci-Fi'], ['Space Opera', 'Space', 'Sci-Fi'],
+  ['Aliens', 'Aliens', 'Sci-Fi'], ['Robots', 'AI & Robots', 'Sci-Fi'], ['Artificial Intelligence', 'AI & Robots', 'Sci-Fi'], ['Cyborg', 'Cyborgs', 'Sci-Fi'],
+  ['Cyberpunk', 'Cyberpunk', 'Sci-Fi'], ['Steampunk', 'Steampunk', 'Sci-Fi'], ['Time Loop', 'Time Loop', 'Sci-Fi'],
+  ['Virtual World', 'Virtual Reality', 'Sci-Fi'], ['Augmented Reality', 'Virtual Reality', 'Sci-Fi'], ['Kaiju', 'Kaiju', 'Sci-Fi'], ['Pandemic', 'Pandemic', 'Sci-Fi'],
+  ['Gore', 'Gore', 'Horror'], ['Body Horror', 'Body Horror', 'Horror'], ['Cosmic Horror', 'Cosmic Horror', 'Horror'], ['Zombie', 'Zombies', 'Horror'],
+  ['Crime', 'Crime', 'Mystery & Thriller'], ['Criminal Organization', 'Crime', 'Mystery & Thriller'], ['Detective', 'Detectives', 'Mystery & Thriller'],
+  ['Police', 'Police', 'Mystery & Thriller'], ['Gangs', 'Gangs', 'Mystery & Thriller'], ['Yakuza', 'Yakuza', 'Mystery & Thriller'], ['Mafia', 'Mafia', 'Mystery & Thriller'],
+  ['Conspiracy', 'Conspiracy', 'Mystery & Thriller'], ['Cult', 'Cults', 'Mystery & Thriller'], ['Prison', 'Prison', 'Mystery & Thriller'],
+  ['Gambling', 'Gambling', 'Mystery & Thriller'], ['Noir', 'Noir', 'Mystery & Thriller'],
+  ['Love Triangle', 'Love Triangle', 'Romance'], ['Unrequited Love', 'Unrequited Love', 'Romance'], ["Boys' Love", "Boys' Love", 'Romance'], ["Boys' Love", 'LGBTQ', 'Romance'],
+  ['Yuri', "Girls' Love", 'Romance'], ['Yuri', 'LGBTQ', 'Romance'], ['LGBTQ+ Themes', 'LGBTQ', 'Romance'], ['Female Harem', 'Harem', 'Romance'],
+  ['Mixed Gender Harem', 'Harem', 'Romance'], ['Male Harem', 'Reverse Harem', 'Romance'], ['Cohabitation', 'Living Together', 'Romance'],
+  ['Marriage', 'Marriage', 'Romance'], ['Arranged Marriage', 'Marriage', 'Romance'], ['Fake Relationship', 'Fake Relationship', 'Romance'], ['Royal Affairs', 'Royalty', 'Romance'],
+  ['Coming of Age', 'Coming of Age', 'Drama & Psychological'], ['Philosophy', 'Philosophy', 'Drama & Psychological'], ['Politics', 'Politics', 'Drama & Psychological'],
+  ['Found Family', 'Found Family', 'Drama & Psychological'], ['Bullying', 'Bullying', 'Drama & Psychological'], ['Religion', 'Religion', 'Drama & Psychological'],
+  ['Disability', 'Disability', 'Drama & Psychological'], ['Class Struggle', 'Class', 'Drama & Psychological'], ['Amnesia', 'Amnesia', 'Drama & Psychological'],
+  ['Autobiographical', 'True Story', 'Drama & Psychological'], ['Biographical', 'True Story', 'Drama & Psychological'],
+  ['Slapstick', 'Slapstick', 'Comedy'], ['Surreal Comedy', 'Surreal Comedy', 'Comedy'], ['Parody', 'Parody', 'Comedy'], ['Satire', 'Satire', 'Comedy'],
+  ['School', 'School', 'Slice of Life'], ['Boarding School', 'School', 'Slice of Life'], ['School Club', 'School Clubs', 'Slice of Life'], ['College', 'College', 'Slice of Life'],
+  ['Work', 'Workplace', 'Slice of Life'], ['Office', 'Workplace', 'Slice of Life'], ['Family Life', 'Family Life', 'Slice of Life'], ['Iyashikei', 'Iyashikei', 'Slice of Life'],
+  ['Food', 'Food', 'Slice of Life'], ['Restaurant', 'Food', 'Slice of Life'], ['Animals', 'Animals', 'Slice of Life'], ['Rural', 'Countryside', 'Slice of Life'],
+  ['Outdoor Activities', 'Outdoors', 'Slice of Life'], ['Otaku Culture', 'Otaku Culture', 'Slice of Life'], ['Video Games', 'Video Games', 'Slice of Life'],
+  ['Drawing', 'Art', 'Slice of Life'], ['Writing', 'Writing', 'Slice of Life'], ['Acting', 'Acting', 'Slice of Life'], ['Fashion', 'Fashion', 'Slice of Life'],
+  ['Medicine', 'Medical', 'Slice of Life'], ['Delinquents', 'Delinquents', 'Slice of Life'],
+  ['Boxing', 'Boxing', 'Sports & Music'], ['Basketball', 'Basketball', 'Sports & Music'], ['Baseball', 'Baseball', 'Sports & Music'], ['Football', 'Football', 'Sports & Music'],
+  ['Athletics', 'Athletics', 'Sports & Music'], ['Fitness', 'Fitness', 'Sports & Music'], ['Tennis', 'Tennis', 'Sports & Music'], ['Wrestling', 'Wrestling', 'Sports & Music'],
+  ['Band', 'Bands', 'Sports & Music'], ['Rock Music', 'Bands', 'Sports & Music'], ['Idol', 'Idols', 'Sports & Music'], ['Dancing', 'Dance', 'Sports & Music'],
+  ['Historical', 'Historical', 'Setting & Style'], ['Medieval', 'Medieval', 'Setting & Style'], ['Full Color', 'Full Color', 'Setting & Style'], ['Anthology', 'Anthology', 'Setting & Style'],
+  ['4-koma', '4-koma', 'Setting & Style'],
+];
+const MANGA_WORDS = { genres: new Set(MANGA_GENRES.map((g) => g[1])), tags: new Set(MANGA_TAGS.map((t) => t[1])) };
+const DEMOGRAPHIC = MANGA_TAGS.filter((t) => t[2] === 'Demographic').map((t) => t[1]);
+
+// What Goodreads' genres and themes are called there. (Young Adult, Graphic Novels and the like say nothing of a manga.)
+const FROM_BOOKS = { genres: { Fantasy: 'Fantasy', Horror: 'Horror', Romance: 'Romance', 'Science Fiction': 'Sci-Fi', 'Mystery & Thriller': 'Mystery',
+  'Literary Fiction': 'Drama', 'Humor & Satire': 'Comedy', Paranormal: 'Supernatural', 'Psychological Thriller': 'Psychological', 'Contemporary Romance': 'Romance', 'Romantic Comedy': 'Romance' },
+tags: { 'Crime & Detective': 'Crime', 'Historical Fiction': 'Historical', Detective: 'Detectives', 'Fairy Tales & Retellings': 'Fairy Tale', 'Food Writing': 'Food', 'Short Stories': 'Anthology' } };
+
+/** AniList's genres and tags (the most fitting first) as a manga has them here: who it is for goes before its other themes. */
+export function mangaWords({ g = [], t = [] }) {
+  const tags = [...new Set(t.flatMap((x) => MANGA_TAGS.filter((y) => y[0] === x).map((y) => y[1])))];
+  return { genres: MANGA_GENRES.filter((x) => g.includes(x[0])).map((x) => x[1]).sort((a, b) => a.localeCompare(b)),
+    tags: [...tags.filter((x) => DEMOGRAPHIC.includes(x)), ...tags.filter((x) => !DEMOGRAPHIC.includes(x))] };
+}
+/** The same from a book's genres and themes. */
+export function mangaWordsOfBook(genres = [], tags = []) {
+  const said = [...genres, ...tags], as = (k) => [...new Set(said.map((x) => (MANGA_WORDS[k].has(x) ? x : FROM_BOOKS[k][x])).filter(Boolean))];
+  return { genres: as('genres'), tags: as('tags') };
+}
+/** Whether these are in those words already. */
+export const inMangaWords = (genres = [], tags = []) => genres.length > 0 && genres.every((x) => MANGA_WORDS.genres.has(x)) && tags.every((x) => MANGA_WORDS.tags.has(x));
+
 /* ------------------------------------------------------------- the picker */
 
 /** What the page needs to group tags: { kind: [[group, [tags...]], ...] }. */
@@ -447,5 +527,6 @@ export function clientTaxonomy() {
     shows: group(SCREEN_GROUPS, SCREEN_TAGS),
     games: group(GAME_GROUPS, GAME_TAGS.map(([, name, g]) => [name, g])),
     books: group(BOOK_GROUPS, BOOK_TAGS),
+    manga: group(MANGA_GROUPS, MANGA_TAGS.map(([, name, g]) => [name, g])),
   };
 }

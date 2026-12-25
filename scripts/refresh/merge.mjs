@@ -11,7 +11,7 @@ import { matchScreen, loadOwners, notOwn, metascore, loadMcUsers } from './metac
 import { loadEpisodes } from './imdb.mjs';
 import { loadAnime, isAnime, fromJapan, FIXED } from './anime.mjs';
 import { loadFans } from './fans.mjs';
-import { SCREEN_TAGS, GAME_TAGS, screenTags, screenBroad, screenCountries, gameTags, bookGenres, bookTags } from './taxonomy.mjs';
+import { SCREEN_TAGS, GAME_TAGS, screenTags, screenBroad, screenCountries, gameTags, bookGenres, bookTags, mangaWords, mangaWordsOfBook, inMangaWords } from './taxonomy.mjs';
 import { loadTrailers } from './trailers.mjs';
 import { coverStem, coverFile } from './covers.mjs';
 import { TMDB_IMG } from './posters.mjs';
@@ -306,7 +306,8 @@ export function isVideoExtra(type, row) {
 }
 
 /* Genres held by only a handful of titles are noise in a filter list, and a
-   title's tags read best most specific first. Anime is a filter of its own, so it always stays. */
+   title's tags read best most specific first. Anime is a filter of its own, so it always stays.
+   A manga's come in order: who it is for, then AniList's most fitting first. */
 export function tidy(rows) {
   const gn = {}, tn = {};
   for (const r of rows) {
@@ -315,7 +316,9 @@ export function tidy(rows) {
   }
   for (const r of rows) {
     r.genres = (r.genres || []).filter((g) => gn[g] >= 8);
-    const tags = (r.tags || []).filter((t) => tn[t] >= 3 || t === 'Anime').sort((a, b) => tn[a] - tn[b]);
+    const tags = (r.tags || []).filter((t) => tn[t] >= 3 || t === 'Anime');
+    if (r.genres.includes(MANGA)) { r.tags = tags; continue; }
+    tags.sort((a, b) => tn[a] - tn[b]);
     r.tags = tags.indexOf('Anime') < 12 ? tags.slice(0, 12) : [...tags.slice(0, 11), 'Anime'];
   }
 }
@@ -695,6 +698,16 @@ export function setCoverFiles(rows) {
   log(`books: ${rows.filter((r) => r.cv).length} covers served with the site, ${rows.filter((r) => !r.cv && r.cover).length} still from Open Library, ${rows.filter((r) => !r.cv && !r.cover).length} without one`);
 }
 
+/**
+ * A manga's genres and themes in the words of its own shelf (taxonomy.mjs): as AniList has them (about); before
+ * they have been read there, those it had (had: its row before); Goodreads' for one AniList does not have.
+ */
+export function mangaKinds(row, about, had) {
+  const own = (r) => (r.genres || []).filter((g) => g !== MANGA), now = about && mangaWords(about);
+  const { genres, tags } = now?.genres.length ? now : had && inMangaWords(own(had), had.tags) ? { genres: own(had), tags: had.tags || [] } : mangaWordsOfBook(own(row), row.tags);
+  return { genres: [MANGA, ...genres], tags };
+}
+
 export function mergeBooks(prevBooks) {
   const gr = loadCache('goodreads');
   const ol = { ...loadCache('ol-covers'), ...loadCache('openlibrary') };
@@ -784,8 +797,12 @@ export function mergeBooks(prevBooks) {
     if (!byKey.has(k) || (r.ratings || 0) > (byKey.get(k).ratings || 0)) byKey.set(k, r);
   }
   const out = [...byKey.values()];
-  const fans = loadFans();
-  for (const r of out) { r.author = authorName(r.author); Object.assign(r, fanScores(r.genres.includes(MANGA) ? fans(r.id, 'manga') : {}, r)); }
+  const fans = loadFans(), before = new Map(prevBooks.map((b) => [b.id, b]));
+  for (const r of out) {
+    const manga = r.genres.includes(MANGA), f = manga ? fans(r.id, 'manga') : {};
+    r.author = authorName(r.author);
+    Object.assign(r, fanScores(f, r), manga ? mangaKinds(r, f?.about, before.get(r.id)) : {});
+  }
   for (const r of out) if (FIRST[r.id]) { r.year = FIRST[r.id]; if (Number(String(r.day || '').slice(0, 4)) !== r.year) r.day = null; }
   tidy(out);
   const ids = new Set();

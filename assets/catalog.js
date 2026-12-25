@@ -121,6 +121,22 @@
   function defaults() { return { q: '', sort: 'top', genres: [], tags: [], match: 'all', country: [], years: [], spans: [], min: null, votes: null, len: '', status: '', saved: false, hidden: false, done: '', who: '', rel: '', type: '', award: [], view: '', rsort: 'shuffle' }; }
 
   /* ------------------------------------------------------------- url state */
+  // Manga had the genres of Books until December 2026: what they are called now, as genres or as themes. Some it has no more.
+  var RENAMED = kind === 'manga' ? {
+    genres: { 'Science Fiction': 'Sci-Fi', 'Mystery & Thriller': 'Mystery', 'Literary Fiction': 'Drama', 'Humor & Satire': 'Comedy', Paranormal: 'Supernatural' },
+    tags: { 'Historical Fiction': 'Historical', 'Crime & Detective': 'Crime', 'Food Writing': 'Food', 'Short Stories': 'Anthology' },
+    gone: ['Young Adult', 'Teen', 'Art, Music & Film', 'Travel & Food', 'Memoir & Biography', 'History & Politics'],
+  } : null;
+  function renamed(s) {
+    if (!RENAMED) return;
+    var said = s.genres.concat(s.tags).filter(function (x) { return RENAMED.gone.indexOf(x) < 0; }), as = function (k, own) {
+      var names = RENAMED[k];
+      return said.map(function (x) { return own.indexOf(x) >= 0 && !RENAMED.genres[x] && !RENAMED.tags[x] ? x : names[x]; })
+        .filter(function (x, i, l) { return x && l.indexOf(x) === i; });
+    };
+    var genres = as('genres', s.genres);
+    s.tags = as('tags', s.tags); s.genres = genres;
+  }
   function readURL() {
     var p = new URLSearchParams(location.search);
     var s = defaults();
@@ -130,6 +146,7 @@
     // (A comma with a space after it is part of a name: Art, Music & Film.)
     s.genres = (p.get('genre') || '').split(/,(?! )/).filter(Boolean);
     s.tags = (p.get('theme') || '').split(',').filter(Boolean);
+    renamed(s);
     s.match = p.get('match') === 'any' ? 'any' : 'all';
     s.country = (p.get('country') || '').split(',').filter(Boolean);
     s.award = (p.get('award') || '').split(',').filter(function (k) { return S.AWARD_NAMES[k]; });

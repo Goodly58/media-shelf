@@ -7,7 +7,7 @@ import { bookGenres } from './taxonomy.mjs';
 
 /** manga.json: names { a series' name in Japanese or on another edition: the one it goes by in English },
     also { Goodreads id: title }, popular series that none of the lists read has;
-    not { MyAnimeList id: [title, why] }, popular there but kept off (manga-lookup.mjs);
+    not { MyAnimeList id: title }, not looked up by name (manga-lookup.mjs);
     novels { Goodreads id: title }, on those lists and shelved as manga, but prose: the novel a manga was made from, illustrated stories. */
 export const MANGA = JSON.parse(fs.readFileSync(path.join(ROOT, 'scripts', 'refresh', 'manga.json'), 'utf8'));
 export const GENRE = 'Manga & Comics';

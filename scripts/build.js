@@ -43,7 +43,6 @@ const PAGE = Object.fromEntries(KINDS.map((k) => [k, Shelf.KINDS[k].page]));
 // The genre picker groups themes with the same taxonomy the data refresh tags titles with.
 const TAXONOMY = require('./refresh/taxonomy.mjs').clientTaxonomy();
 TAXONOMY.anime = TAXONOMY.shows;
-TAXONOMY.manga = TAXONOMY.books;
 
 /* -------------------------------------------------------------- build id */
 const hashed = [

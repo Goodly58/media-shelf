@@ -272,14 +272,14 @@
     "61189319": "Grandmaster of Demonic Cultivation: Mo Dao Zu Shi, Vol. 1"
   },
   "not": {
-    "582": ["Kodomo no Jikan", "sexualises children"],
-    "3048": ["Kiss x Sis", "sexualises children"],
-    "97760": ["The Elder Sister-Like One", "sexualises children"],
-    "112592": ["ONIMAI: I'm Now Your Sister!", "sexualises children"],
-    "120680": ["Gushing Over Magical Girls", "sexualises children"],
-    "1258": ["Higurashi When They Cry: Cotton Drifting Arc", "a later part of one listed by its first"],
-    "9547": ["Umineko When They Cry Episode 2", "a later part of one listed by its first"],
-    "34053": ["Umineko When They Cry Episode 8", "a later part of one listed by its first"]
+    "582": "Kodomo no Jikan",
+    "3048": "Kiss x Sis",
+    "97760": "The Elder Sister-Like One",
+    "112592": "ONIMAI: I'm Now Your Sister!",
+    "120680": "Gushing Over Magical Girls",
+    "1258": "Higurashi When They Cry: Cotton Drifting Arc",
+    "9547": "Umineko When They Cry Episode 2",
+    "34053": "Umineko When They Cry Episode 8"
   },
   "novels": {
     "16599": "Vampire Hunter D",
