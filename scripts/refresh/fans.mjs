@@ -74,16 +74,19 @@ const STAFF = ' staff(perPage:8){edges{role node{name{full native alternative}}}
 // 30 requests a minute while its API is short of room (90 as a rule), and every list in a request counts as one.
 let next = 0;
 async function ask(query, variables, lists = 1) {
-  await sleep(Math.max(0, next - Date.now()));
-  next = Date.now() + 2200 * lists;
+  // The slot is taken before waiting for it: the books step asks too, at the same time (manga-lookup.mjs).
+  const at = Math.max(Date.now(), next);
+  next = at + 2200 * lists;
+  await sleep(at - Date.now());
   const json = await get(ANILIST, { method: 'POST', paceMs: 2200, headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ query, variables }) });
   if (!json?.data) throw new Error(`AniList: ${json?.errors?.[0]?.message || 'no answer'}`);
   return json.data;
 }
-/** An entry as kept: { id, mal, f, y, s, n, own, names, who }: its own names, and those with the others people know it by. */
+/** An entry as kept: { id, mal, f, y, s, n, en, ro, own, names, who }: its own names, and those with the others people know it by. */
 export function entry(m) {
   const own = [m.title?.english, m.title?.romaji, m.title?.native].filter(Boolean);
   return { id: m.id, mal: m.idMal || null, f: m.format, y: m.startDate?.year || null, s: m.averageScore || null, n: m.popularity || 0, adult: m.isAdult || undefined,
+    en: m.title?.english || undefined, ro: m.title?.romaji || undefined,
     own, names: [...own, ...(m.synonyms || []).filter(Boolean)],
     who: m.staff ? m.staff.edges.filter((e) => /story|art|original|illustration|creator/i.test(e.role)).flatMap((e) => [e.node.name.full, e.node.name.native, ...(e.node.name.alternative || [])]).filter(Boolean) : undefined };
 }
@@ -92,7 +95,7 @@ const bare = (s) => s.normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
 const chunk = (l, n) => Array.from({ length: Math.ceil(l.length / n) }, (_, i) => l.slice(i * n, (i + 1) * n));
 
 /** The entries with these ids (field: 'id' or 'idMal'), as a Map by that id of lists: a series MyAnimeList has as one can be two there. */
-async function byIds(type, field, ids) {
+export async function byIds(type, field, ids) {
   const out = new Map();
   // Its pages hold 50, which leaves room for those that are two.
   for (const some of chunk([...new Set(ids)], field === 'id' ? 50 : 40)) {
@@ -116,7 +119,7 @@ async function search(type, names) {
 /* ------------------------------------------------------------ which entry */
 
 // Japanese in Latin letters is written several ways: "Shokugeki no Sôma" is "Shokugeki no Souma" there, "Ôoku" "Ooku".
-const plain = (s) => fold(s).replace(/ou|oo|oh(?![aeiou])/g, 'o').replace(/uu/g, 'u');
+export const plain = (s) => fold(s).replace(/ou|oo|oh(?![aeiou])/g, 'o').replace(/uu/g, 'u');
 /** What names are compared by: "JoJo's Bizarre Adventure (TV)" and "Ranma 1/2 (2024)" go by the name alone. */
 export const key = (s) => {
   const name = String(s || '').replace(/\s*\((?:TV|Movie|OVA|ONA|(?:19|20)\d\d)\)\s*$/i, '').replace(/×/g, ' x ').replace(/½/g, ' 1/2').replace(/√/g, ' root ');

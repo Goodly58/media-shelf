@@ -153,7 +153,27 @@
     "東京喰種トーキョーグール": "Tokyo Ghoul",
     "聖☆おにいさん": "Saint Young Men",
     "薔薇嬢のキス": "Kiss of the Rose Princess",
-    "치즈 인 더 트랩 Season 1-1": "Cheese in the Trap"
+    "치즈 인 더 트랩 Season 1-1": "Cheese in the Trap",
+    "Shijou Saikyou no Deshi Kenichi": "Kenichi: The Mightiest Disciple",
+    "Saiki Kusuo no Ψ-nan": "The Disastrous Life of Saiki K.",
+    "Sakamichi no Apollon": "Kids on the Slope",
+    "Kenja no Mago": "Wise Man's Grandchild",
+    "Soredemo Sekai wa Utsukushii": "The World Is Still Beautiful",
+    "Kuroko no Basket: Extra Game": "Kuroko's Basketball: Extra Game",
+    "Knights of the Zodiac": "Saint Seiya: Knights of the Zodiac",
+    "JoJo's Bizarre Adventure Part 6: Stone Ocean": "JoJo's Bizarre Adventure: Part 6—Stone Ocean",
+    "Aho-Girl: Clueless Girl": "Aho-Girl: A Clueless Girl",
+    "Re:ZERO -Starting Life in Another World- Chapter 1: A Day in the Capital": "Re:ZERO: Starting Life in Another World",
+    "Half & Half (SEO Kouji)": "Half & Half",
+    "Golden Boy: Sasurai no Obenkyou Yarou": "Golden Boy",
+    "Angeloid - Sora no otoshimono": "Sora no Otoshimono",
+    "(Maybe Meant to Be)": "Maybe Meant to Be",
+    "ACT-AGE": "Act-Age",
+    "I''s": "I\"s",
+    "Fairy Tail Zerø": "Fairy Tail Zero",
+    "Ubel Blatt": "Übel Blatt",
+    "EDENS ZERO": "Edens Zero",
+    "UQ HOLDER!": "UQ Holder!"
   },
   "also": {
     "15800495": "21st Century Boys, Vol. 1",
@@ -247,13 +267,28 @@
     "39859422": "We Never Learn, Vol. 1",
     "62324001": "Welcome to Demon School! Iruma-kun, Vol. 1",
     "52163972": "Whisper Me a Love Song, Vol. 1",
-    "75609421": "Wind Breaker, Vol. 1"
+    "75609421": "Wind Breaker, Vol. 1",
+    "58701704": "Seaside Stranger: Harukaze no Étranger, Vol. 1",
+    "61189319": "Grandmaster of Demonic Cultivation: Mo Dao Zu Shi, Vol. 1"
+  },
+  "not": {
+    "582": ["Kodomo no Jikan", "sexualises children"],
+    "3048": ["Kiss x Sis", "sexualises children"],
+    "97760": ["The Elder Sister-Like One", "sexualises children"],
+    "112592": ["ONIMAI: I'm Now Your Sister!", "sexualises children"],
+    "120680": ["Gushing Over Magical Girls", "sexualises children"],
+    "1258": ["Higurashi When They Cry: Cotton Drifting Arc", "a later part of one listed by its first"],
+    "9547": ["Umineko When They Cry Episode 2", "a later part of one listed by its first"],
+    "34053": ["Umineko When They Cry Episode 8", "a later part of one listed by its first"]
   },
   "novels": {
     "16599": "Vampire Hunter D",
     "176443803": "Stitches",
     "57891": "Battle Royale",
     "476707": "Devil May Cry, Vol. 1",
-    "60235972": "Empress of Another World"
+    "60235972": "Empress of Another World",
+    "48672814": "I Had That Same Dream Again",
+    "29455894": "Battle Through the Heavens",
+    "53737786": "Return of the 8th Class Mage"
   }
 }

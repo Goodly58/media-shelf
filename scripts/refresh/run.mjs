@@ -27,6 +27,7 @@ import { refreshBooks, refreshEditionCovers } from './books.mjs';
 import { resolveTvmaze } from './tvmaze.mjs';
 import { crawlGenreLists } from './goodreads-lists.mjs';
 import { mangaFound, mangaToRead, isManga } from './manga.mjs';
+import { refreshMangaLookup, likedManga } from './manga-lookup.mjs';
 import { crawlMal, refreshAniList, refreshMalPages, popularAnime } from './fans.mjs';
 import { mergeScreen, mergeGames, mergeBooks, grPage, setCoverFiles, episodeGrids, creditLists, readCredits, slugify, plainTitle, articleMatches } from './merge.mjs';
 import { refreshCastPhotos } from './castphotos.mjs';
@@ -309,13 +310,17 @@ await Promise.all([
   step('books', async () => {
     // New books from Goodreads' genre lists (re-crawled about monthly), then rolling re-verification.
     const lists = await crawlGenreLists({ listsPerGenre: 2, pages: 3 });
+    // The popular manga those lists lack, by name; trouble with that is reported once the rest has been done.
+    let wrong = null;
+    await refreshMangaLookup(before.books, { budgetMin: ONLY ? BUDGET : Math.min(20, BUDGET) }).catch((e) => { wrong = e; });
     // The manga among them are listed by what their own pages say, so those are read first.
-    const manga = mangaToRead(before.books, mangaFound(lists.books, grPage(loadCache('goodreads')))).map((b) => ({ ...b, pageOnly: true }));
+    const manga = mangaToRead(before.books, mangaFound(lists.books, grPage(loadCache('goodreads')), likedManga())).map((b) => ({ ...b, pageOnly: true }));
     log(`manga: ${manga.length} series to list or move to a better edition`);
     // Those never looked up (new from the lists: no year yet) first, then the most rated.
     const order = before.books.slice().sort((a, b) => (a.year != null) - (b.year != null) || (b.ratings || 0) - (a.ratings || 0));
     await refreshBooks([...manga, ...order], { budgetMin: BUDGET, olOnlyMissing: true });
     await refreshEditionCovers(readData('books'), { budgetMin: 15 });
+    if (wrong) throw wrong;
   }),
 ]);
 

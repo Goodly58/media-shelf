@@ -41,6 +41,8 @@ export const SOURCES = [
   ['steam-tags', 'Steam tags', 'steam', (e) => Boolean(e.tags && e.tags.length), 0.94],
   ['mc-games', 'Metacritic games', 'gamesmc', (e) => e.score != null, 0.33],
   ['goodreads', 'Goodreads', 'books', (e) => e.rating != null, 0.9],
+  // Books came back for a name, whether or not one of them was the manga.
+  ['manga-lookup', 'Goodreads by name', 'books', (e) => e.seen > 0, 0.9, (e) => e.seen != null],
   // Its score waits until enough people have rated a title.
   ['fans', 'AniList', 'fans', (e) => e.s != null, 0.9, (e) => !e.none],
   ['yt-check', 'YouTube trailer checks', 'trailers', (e) => e.ok === true, 0.75],

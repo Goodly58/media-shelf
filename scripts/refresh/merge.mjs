@@ -19,6 +19,7 @@ import { facesFor } from './castphotos.mjs';
 import { slugRT } from './rottentomatoes.mjs';
 import { bookKey } from './books.mjs';
 import { GENRE as MANGA, shelfTitle, mangaFound, listManga } from './manga.mjs';
+import { likedManga } from './manga-lookup.mjs';
 
 const SCREEN_TAG_NAMES = new Set(SCREEN_TAGS.map((x) => x[0]));
 const GAME_NAMES = new Set(GAME_TAGS.map((x) => x[1]));
@@ -765,10 +766,14 @@ export function mergeBooks(prevBooks) {
     added++;
   }
 
-  added += listManga(rows, mangaFound(lists, page), (b, p) => {
+  added += listManga(rows, mangaFound(lists, page, likedManga()), (b, p) => {
     const k = key(b), row = { title: b.title, author: b.author, genres: bookGenres(p.genres, []), tags: bookTags(p.genres, null),
       rating: p.rating, ratings: p.count, gr: b.gr, isbn: p.isbn || null, day: p.pub || null, year: bookYear(p.pub, p.pub ? null : ol[k]?.year), cover: null };
     row.id = slugify(`${b.title} ${b.author.split(' ').pop()}`);
+    // One looked up by name: its other editions, and the scores of the entry it was found by.
+    if (b.liked) Object.assign(row, { wasGr: b.grs }, b.fans);
+    // Goodreads dates many by the English edition: Summertime Rendering by 2022, not 2017.
+    if (b.y && (!row.year || row.year - b.y > 2)) row.year = b.y;
     return row;
   }).length;
 

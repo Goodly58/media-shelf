@@ -25,7 +25,7 @@ IMDb · Metacritic · Rotten Tomatoes · Steam · Goodreads · MyAnimeList
     <td width="50%" valign="top">
       <img src=".github/readme/films.webp" width="100%" alt="The Films shelf, sorted by top rated">
       <br><b>Ranked shelves</b>
-      <br>Every film and series with 10,000+ IMDb votes, books with 10,000+ Goodreads ratings, anime and manga with 1,000+ (100+ for anime popular on MyAnimeList), and PC games by Metacritic and Steam.
+      <br>Every film and series with 10,000+ IMDb votes, books with 10,000+ Goodreads ratings, anime and manga with 1,000+ (100+ for those popular on MyAnimeList), and PC games by Metacritic and Steam.
     </td>
     <td width="50%" valign="top">
       <img src=".github/readme/details.webp" width="100%" alt="The Dark Knight's details: IMDb, Metacritic and Rotten Tomatoes scores, and its awards">
@@ -104,7 +104,7 @@ Every Monday a GitHub Action re-reads the sources, commits the new data and rede
 | Metacritic | The backend metacritic.com itself uses, matched by Wikidata link or name, then checked against the IMDb id on each title's own page; users' scores with their counts from each title's stats. Its covers stand in for games that are not on Steam |
 | Rotten Tomatoes | Each title's own page, at the address Wikidata records (or RT's own address where Wikidata has none), kept only if its cast, crew or release date are the title's |
 | Steam | Each game's page by name and year from the store's search, then the store's review summary from its browse API, 50 games a request, and each game's release date and videos (HLS streams, played by the trailer feed) |
-| Goodreads | Genre lists for new books, then each book's own page (rating, shelves, first publication date) by its Goodreads id or ISBN |
+| Goodreads | Genre lists for new books, and its title lookup for manga popular on MyAnimeList, then each book's own page (rating, shelves, first publication date) by its Goodreads id or ISBN |
 | MyAnimeList | Its lists of anime and manga by popularity, 50 a page, and the page of a lesser-known entry; linked by Wikidata's ids, or by name with the year or the author. A series goes by its first season |
 | AniList | The API its own pages read, asked only for the titles listed here |
 | Wikipedia | Each article's categories, for the subgenres, themes and countries of films and series |
