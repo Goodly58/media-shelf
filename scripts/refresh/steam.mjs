@@ -133,10 +133,20 @@ export async function appDetails(appId) {
    Art uploaded since 2024 lives under hashed folders, so the old fixed
    /steam/apps/<id>/library_600x900.jpg address 404s for new games. */
 const ASSET_BASE = 'https://shared.akamai.steamstatic.com/store_item_assets/';
+/* Art of a game the store no longer lists: often still at its plain address, sometimes gone. */
+async function keptArt(appId) {
+  const at = async (file) => {
+    const url = `${ASSET_BASE}steam/apps/${appId}/${file}`;
+    return (await get(url, { method: 'HEAD', type: 'response', paceMs: 200, retries: 1 })) ? url : null;
+  };
+  const lib = await at('library_600x900.jpg');
+  return { lib, header: lib ? null : await at('header.jpg') };
+}
 export async function refreshAssets(appIds, { maxAgeDays = 30 } = {}) {
   const cache = loadCache('steam-assets');
   const stale = Date.now() - maxAgeDays * 864e5;
-  const todo = appIds.filter((id) => !cache[id] || cache[id].at < stale);
+  // (With neither, and no word on what is kept: from before that was looked at.)
+  const todo = appIds.filter((id) => !cache[id] || cache[id].at < stale || (!cache[id].lib && !cache[id].header && !cache[id].kept));
   log(`steam assets: ${todo.length} of ${appIds.length} due`);
   for (let i = 0; i < todo.length; i += 50) {
     const chunk = todo.slice(i, i + 50);
@@ -150,7 +160,10 @@ export async function refreshAssets(appIds, { maxAgeDays = 30 } = {}) {
       cache[it.appid] = { lib: url(a?.library_capsule), header: url(a?.header), at: Date.now() };
       seen.add(it.appid);
     }
-    for (const id of chunk) if (!seen.has(id)) cache[id] = { lib: null, header: null, at: Date.now() };
+    for (const id of chunk) if (!seen.has(id)) {
+      try { cache[id] = { ...(await keptArt(id)), kept: true, at: Date.now() }; }
+      catch (e) { log(`steam art of ${id}: ${e.message}`); }
+    }
   }
   saveCache('steam-assets', cache);
   return cache;

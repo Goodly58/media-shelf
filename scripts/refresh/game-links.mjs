@@ -46,7 +46,8 @@ export function pickPage(year, candidates) {
 export async function refreshGameLinks(games, { budgetMin = 30, maxAgeDays = 60 } = {}) {
   const cache = loadCache('steam-links');
   const stale = Date.now() - maxAgeDays * 864e5, deadline = Date.now() + budgetMin * 60e3;
-  const todo = games.filter((g) => !cache[g.id] || (!cache[g.id].appId && cache[g.id].at < stale));
+  // (unsure: a page of the same name did not come, so it is asked for again next time.)
+  const todo = games.filter((g) => !cache[g.id] || (!cache[g.id].appId && (cache[g.id].at < stale || cache[g.id].unsure !== false)));
   log(`steam links: ${todo.length} of ${games.length} games without a Steam page to look up`);
   let found = 0, failed = 0;
   for (const g of todo) {
@@ -56,7 +57,7 @@ export async function refreshGameLinks(games, { budgetMin = 30, maxAgeDays = 60 
       const pages = [];
       for (const h of hits) { const d = await appDetails(h.id); if (d) pages.push({ ...h, type: d.type, year: d.year, comingSoon: d.comingSoon, adult: d.adult }); }
       const hit = pickPage(g.year, pages);
-      cache[g.id] = { appId: hit ? hit.id : null, name: hit ? hit.name : null, at: Date.now() };
+      cache[g.id] = { appId: hit ? hit.id : null, name: hit ? hit.name : null, unsure: !hit && pages.length < hits.length, at: Date.now() };
       if (hit) found++;
       failed = 0;
     } catch (e) { failed++; log(`steam links ${g.id}: ${e.message}`); }

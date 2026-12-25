@@ -485,7 +485,7 @@ export function classifyGame(tags) {
 }
 /**
  * A game's cover. On Steam, its upright one (null where the page makes the address from the id
- * itself), else Metacritic's upright one, else Steam's wide header. Not on Steam, the box art of its
+ * itself), else Metacritic's upright one, else Steam's wide header, else whatever Metacritic has. Not on Steam, the box art of its
  * Wikipedia article, else Metacritic's cover, else whatever the article had: a logo, or a picture
  * from Commons, which has no box art.
  */
@@ -493,7 +493,7 @@ export function gameArt({ appId, art, wiki, page, had }) {
   const made = (u) => (u && /\/apps\/\d+\/(library_600x900|header)\.jpg$/.test(u) ? null : u || null);
   if (appId) {
     if (!art) return had || null;
-    if (!art.lib && page?.tall) return page.pic;
+    if (!art.lib && page && (page.tall || !art.header)) return page.pic;
     return made(art.lib || art.header);
   }
   const boxed = (u) => u && !/logo|wordmark|icon|\/commons\/|\.svg/i.test(u);
