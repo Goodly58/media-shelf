@@ -110,6 +110,7 @@
     if (GAMES) b.push(r.year);
     if (is === 'shows') b.push(r.end && r.end !== r.year ? r.year + '–' + r.end : r.year);
     (r.genres || []).slice(0, 2).forEach(function (g) { b.push(g); });
+    if (r.age) b.push(r.age);
     if (is === 'movies' && r.runtime) b.push(runtime(r.runtime));
     if (is === 'shows' && r.seasons) b.push(r.seasons + (r.seasons === 1 ? ' season' : ' seasons'));
     if (r.by) b.push(r.by.split(',')[0]);

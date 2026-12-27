@@ -116,7 +116,9 @@
     gone: ['Young Adult', 'Teen', 'Art, Music & Film', 'Travel & Food', 'Memoir & Biography', 'History & Politics'],
   } : null;
   // What can be left out as well as picked, and the list that says so. In an address a "-" goes before the name.
-  var NOT = { genres: 'noGenres', tags: 'noTags', country: 'noCountry', award: 'noAward' };
+  var NOT = { genres: 'noGenres', tags: 'noTags', country: 'noCountry', award: 'noAward', age: 'noAge' };
+  // Age ratings by the age they are for (app.js, ageGroup).
+  var AGE = { 0: 'All ages', 6: '6+', 12: '12+', 16: '16+', none: 'Not rated' }, aged = false;
   var state = readURL();
   // Ids of the cards the page was built with (the default list), if they are still on it.
   var pre = [].map.call(grid.querySelectorAll('.card[data-id]'), function (c) { return c.getAttribute('data-id'); });
@@ -126,7 +128,7 @@
   // type: '' both, 'series' or 'films' (anime).
   // years: the stretches of years picked, [[from, to], ...], a decade each or one typed in; spans: the
   // same with neighbours joined, which is what filters (setYears keeps the two together).
-  function defaults() { return { q: '', sort: 'top', genres: [], tags: [], match: 'all', country: [], years: [], spans: [], min: null, votes: null, len: '', status: '', saved: false, hidden: false, done: '', who: '', rel: '', type: '', noGenres: [], noTags: [], noCountry: [], noAward: [], award: [], view: '', rsort: 'shuffle' }; }
+  function defaults() { return { q: '', sort: 'top', genres: [], tags: [], match: 'all', country: [], years: [], spans: [], min: null, votes: null, len: '', status: '', saved: false, hidden: false, done: '', who: '', rel: '', type: '', age: [], noGenres: [], noTags: [], noCountry: [], noAward: [], noAge: [], award: [], view: '', rsort: 'shuffle' }; }
 
   /* ------------------------------------------------------------- url state */
   function renamed(s) {
@@ -158,6 +160,7 @@
     s.match = p.get('match') === 'any' ? 'any' : 'all';
     read('country', (p.get('country') || '').split(','));
     read('award', (p.get('award') || '').split(',').filter(function (k) { return S.AWARD_NAMES[k.replace(/^-/, '')]; }));
+    read('age', CAST ? (p.get('age') || '').split(',').filter(function (k) { return AGE[k.replace(/^-/, '')]; }) : []);
     setYears(s, (p.get('years') || '').split(',').map(function (x) { var y = x.split('-'); return [Number(y[0]) || null, Number(y[1]) || null]; }));
     s.min = p.get('min') != null ? Number(p.get('min')) : null;
     s.votes = Number(p.get('votes')) > 0 ? Number(p.get('votes')) : null;
@@ -184,7 +187,7 @@
     };
     write('genre', 'genres'); write('theme', 'tags');
     if (state.match === 'any' && state.genres.length + state.tags.length) p.set('match', 'any');
-    write('country', 'country'); write('award', 'award');
+    write('country', 'country'); write('award', 'award'); write('age', 'age');
     if (state.spans.length) p.set('years', state.spans.map(function (y) { return (y[0] || '') + '-' + (y[1] || ''); }).join(','));
     if (state.min != null) p.set('min', state.min);
     if (state.votes) p.set('votes', state.votes);
@@ -252,6 +255,8 @@
         r._i = i;
         r._f = S.fold(CONFIG.fields(r));
         r._aw = S.awardKeys(r);
+        r._age = [S.ageGroup(r)];
+        if (r.age) aged = true;
         r._day = firstDay(r);
         (r.genres || []).forEach(function (g) { genreCount[g] = (genreCount[g] || 0) + 1; });
         (r.tags || []).forEach(function (t) { tagCount[t] = (tagCount[t] || 0) + 1; });
@@ -407,7 +412,8 @@
     if (s.votes && !(CONFIG.popular(r) >= s.votes)) return false;
     if (s.type && (s.type === 'films') !== Boolean(r.film)) return false;
     if (!passes(s.len, function (v) { return isLength(r, v); }) || !passes(s.status, function (v) { return isStatus(r, v); })) return false;
-    // Countries and awards: any of those picked, none of those left out.
+    // Age ratings, countries and awards: any of those picked, none of those left out.
+    if ((s.age.length && !hasOne(r._age, s.age)) || hasOne(r._age, s.noAge)) return false;
     if ((s.country.length && !hasOne(r.country, s.country)) || hasOne(r.country, s.noCountry)) return false;
     if ((s.award.length && !hasOne(r._aw, s.award)) || hasOne(r._aw, s.noAward)) return false;
     if (s.saved && !S.Favs.has(typeOf(r), r.id)) return false;
@@ -608,7 +614,7 @@
   var chipFade = S.edgeFade(chipsEl);   // the chip row the page was built with may already overflow
 
   function filterCount() {
-    return (state.spans.length ? 1 : 0) + (state.min != null ? 1 : 0) + (state.votes ? 1 : 0) + (state.len ? 1 : 0) + (state.status ? 1 : 0) + (state.saved ? 1 : 0) + (state.hidden ? 1 : 0) + (state.done ? 1 : 0) + (state.rel ? 1 : 0) + (state.country.length + state.noCountry.length ? 1 : 0) + (state.award.length + state.noAward.length ? 1 : 0);
+    return (state.spans.length ? 1 : 0) + (state.min != null ? 1 : 0) + (state.votes ? 1 : 0) + (state.len ? 1 : 0) + (state.status ? 1 : 0) + (state.saved ? 1 : 0) + (state.hidden ? 1 : 0) + (state.done ? 1 : 0) + (state.rel ? 1 : 0) + (state.country.length + state.noCountry.length ? 1 : 0) + (state.award.length + state.noAward.length ? 1 : 0) + (state.age.length + state.noAge.length ? 1 : 0);
   }
   function renderActive() {
     var pills = [];
@@ -622,6 +628,7 @@
     if (state.votes) add(S.compact(state.votes) + '+ ' + CONFIG.votes.unit, 'votes');
     one({ short: 'Under 90 min', mid: '90 to 120 min', long: 'Over 2 hours' }, 'len');
     one({ ongoing: 'Ongoing', ended: 'Ended', mini: 'Miniseries' }, 'status');
+    each('age', function (k) { return k > 0 ? 'Ages ' + AGE[k] : AGE[k]; });
     each('country', String);
     each('award', function (k) { return S.AWARD_NAMES[k][0]; });
     if (state.saved) add('Saved', 'saved');
@@ -760,6 +767,12 @@
       });
     };
     if (FILMS) recount('rel', relCounts());
+    var gc = ageCounts();
+    filtersDlg.querySelectorAll('[data-age]').forEach(function (b) {
+      var a = b.getAttribute('data-age');
+      press(b, 'age', a);
+      b.lastChild.textContent = (gc[a] || 0).toLocaleString();
+    });
     var ac = awardCounts();
     filtersDlg.querySelectorAll('[data-award]').forEach(function (b) {
       var k = b.getAttribute('data-award');
@@ -789,6 +802,9 @@
     }
     return rc;
   }
+  /* Titles per age, within everything else picked. */
+  var AGE_ORDER = ['0', '6', '12', '16', 'none'];
+  function ageCounts() { return tally('age', function (r) { return r._age; }); }
   /* Award winners per award, within everything else picked. */
   function awardCounts() { return tally('award', function (r) { return r._aw; }); }
   var AWARD_ORDER = ['picture', 'oscar', 'palme', 'lion', 'bear', 'bafta', 'globe', 'emmy', 'pulitzer', 'booker', 'intbooker', 'nba', 'hugo', 'nebula', 'womens', 'newbery', 'goty', 'tga', 'baftag', 'dice', 'gdc', 'joystick'];
@@ -818,6 +834,12 @@
       if (rc.cinema || rc.new || state.rel) html += seg(both ? 'Film release' : 'Release', 'rel', [['', 'Any'], ['cinema', REL.cinema], ['new', REL.new]], rc);
     }
     if (series) html += seg(both ? 'Series status' : 'Status', 'status', [['', 'Any'], ['ongoing', 'Ongoing'], ['ended', 'Ended'], ['mini', 'Miniseries']]);
+    if (aged) {
+      var gc = ageCounts();
+      html += '<div class="row-field"><label>Age rating</label><div class="seg">' + AGE_ORDER.filter(function (a) { return gc[a] || a !== 'none' || pickOf('age', a) !== 'false'; }).map(function (a) {
+        return '<button class="chip" type="button" data-age="' + a + '" ' + pressed('age', a) + '>' + AGE[a] + '<small>' + (gc[a] || 0).toLocaleString() + '</small></button>';
+      }).join('') + '</div></div>';
+    }
     if (CAST) {
       var cc = countryCounts(), all = Object.keys(cc).sort(byCount(cc));
       var list = allCountries ? all : all.slice(0, 12);
@@ -963,10 +985,10 @@
     try { return new Intl.DisplayNames(['en'], { type: 'region' }).of(c) || c; } catch (e) { return c; }
   }
   function metaBits(r) {
-    var b = [], is = typeOf(r);
+    var b = [], is = typeOf(r), rated = r.age ? ' <b class="age" title="Age rating">' + esc(r.age) + '</b>' : '';
     if (is === 'books') { b.push(esc(r.author)); if (r.year) b.push(r.year < 0 ? -r.year + ' BC' : r.year); }
-    else if (is === 'shows') { b.push(years(r)); if (r.seasons) b.push(r.seasons + (r.seasons === 1 ? ' season' : ' seasons')); if (r.runtime) b.push(runtime(r.runtime) + ' episodes'); if (r.by) b.push('By ' + names(r.by).map(personLink).join(', ')); }
-    else if (is === 'movies') { b.push(r.year); if (r.runtime) b.push(runtime(r.runtime)); if (r.by) b.push('Directed by ' + names(r.by).map(personLink).join(', ')); }
+    else if (is === 'shows') { b.push(years(r) + rated); if (r.seasons) b.push(r.seasons + (r.seasons === 1 ? ' season' : ' seasons')); if (r.runtime) b.push(runtime(r.runtime) + ' episodes'); if (r.by) b.push('By ' + names(r.by).map(personLink).join(', ')); }
+    else if (is === 'movies') { b.push(r.year + rated); if (r.runtime) b.push(runtime(r.runtime)); if (r.by) b.push('Directed by ' + names(r.by).map(personLink).join(', ')); }
     else { b.push(r.year); if (r.steamId) b.push('On Steam'); }
     return b.filter(Boolean).map(function (x) { return '<span>' + x + '</span>'; }).join('');
   }
@@ -1461,6 +1483,8 @@
       apply(true);
       return;
     }
+    var ag = t.closest('[data-age]');
+    if (ag) { tapped('age', ag.getAttribute('data-age')); apply(true); return; }
     var aw = t.closest('[data-award]');
     if (aw) { tapped('award', aw.getAttribute('data-award')); apply(true); return; }
     if (t.closest('[data-more-countries]')) { allCountries = true; openFilters(); return; }

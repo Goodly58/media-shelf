@@ -298,6 +298,7 @@ dialog[open] .sheet { animation: pop .18s ease-out; }
 .d-kind { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--k); }
 .d-title { font-size: clamp(24px, 3.2vw, 34px); font-weight: 800; letter-spacing: -.03em; padding-right: 36px; }
 .d-meta { color: var(--mut); font-size: 14px; display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.d-meta .age { margin-left: 9px; font-size: 12px; font-weight: 700; color: var(--text); border: 1px solid var(--mut-2); border-radius: 5px; padding: 1px 6px; white-space: nowrap; }
 .d-genres { display: flex; flex-wrap: wrap; gap: 6px; }
 .d-genres a { font-size: 12.5px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: var(--card-2); color: var(--mut); }
 .d-genres a:hover { color: var(--text); }

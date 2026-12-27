@@ -204,7 +204,7 @@ function homePage() {
 
 /* What TMDB supplies, for the credit its terms ask for: "Cast photos, some posters and trailers". */
 const TMDB_USES = (() => {
-  const l = [META.tmdbFaces > 0 && 'cast photos', META.tmdbReleases > 0 && 'release dates', META.tmdbPosters > 0 && 'some posters', META.tmdbTrailers > 0 && 'trailers'].filter(Boolean);
+  const l = [META.tmdbFaces > 0 && 'cast photos', META.tmdbReleases > 0 && 'release dates', META.tmdbAges > 0 && 'age ratings', META.tmdbPosters > 0 && 'some posters', META.tmdbTrailers > 0 && 'trailers'].filter(Boolean);
   const s = l.length > 1 ? l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1] : l[0] || '';
   return s && s[0].toUpperCase() + s.slice(1);
 })();
@@ -423,7 +423,8 @@ const FAQ = [
   ['Why is a score missing?', 'That site has not scored the title, or too few people have rated it yet. Rotten Tomatoes, for one, waits for five critics before it gives a Tomatometer, and the title\'s details say so.'],
   ['How does Top rated order things?', 'By rating, weighed by how many people gave it, so a 9.0 from a few thousand votes does not outrank an 8.8 from a million. Films and series go by IMDb, books by Goodreads, games by Metacritic, and anime and manga by MyAnimeList. To see another source\'s order, sort by it.'],
   ['Which titles are listed?', 'Films and series with 10,000 or more IMDb votes, books with 10,000 or more Goodreads ratings, and PC games scored by Metacritic or with 10,000 or more Steam reviews. Anime and manga need only 1,000, as most of their fans rate elsewhere, and those popular on MyAnimeList (on 100,000 people\'s lists for an anime, 20,000 for a manga) only 100.'],
-  ['How do I leave out a genre or a country?', 'Tap it twice. The first tap picks it, the second leaves it out and strikes its name through, and a third clears it. Themes, awards, length, release and status work the same way.'],
+  ['How do I leave out a genre or a country?', 'Tap it twice. The first tap picks it, the second leaves it out and strikes its name through, and a third clears it. Themes, awards, age ratings, length, release and status work the same way.'],
+  ['What are the age ratings?', 'The US ones: G, PG, PG-13, R and NC-17 for films, and TV-Y to TV-MA for series. A title never rated in the US shows the age another country gives it, such as 15+. The filter puts them together by age: 6+ has PG and TV-PG, 12+ has PG-13 and TV-14, and 16+ has R, TV-MA and everything above.'],
   ['Where did the anime in Films and Series go, and the manga in Books?', 'To shelves of their own. Anime has both series and films, with a switch beside its heading for one or the other, and Manga is next to it.'],
   ['Why does a series\' MyAnimeList or AniList score link to its first season?', 'Those sites score each season by itself, so a series shows the score of the season it began with.'],
   ['How often is it updated?', 'Scores and new titles every week, trailers and release dates every day.'],

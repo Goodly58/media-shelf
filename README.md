@@ -56,7 +56,7 @@ IMDb · Metacritic · Rotten Tomatoes · Steam · Goodreads · MyAnimeList
 
 ### Also on board
 
-- **Filters that count.** Genres, themes, countries, years, length, awards, a minimum rating and a minimum number of votes, each showing how many titles it leaves. A second tap leaves one out instead.
+- **Filters that count.** Genres, themes, countries, years, length, age ratings, awards, a minimum rating and a minimum number of votes, each showing how many titles it leaves. A second tap leaves one out instead.
 - **Anime and manga, by their own fans.** Each has a shelf of its own, ranked by MyAnimeList, with AniList's scores beside it.
 - **Follow a person.** Tap anyone in the cast, or a director, for everything else they are in.
 - **From cinema to sofa.** A film in cinemas shows when it comes to digital, streaming and Blu-ray, and Filters lists what is in cinemas now.
@@ -81,7 +81,7 @@ Every number is read from its source by `scripts/refresh/`. Nothing is typed in,
 | **Goodreads** | Book ratings, shelves, first publication dates, new books from its genre lists |
 | **MyAnimeList · AniList** | Scores of anime and manga, how many have them on their lists, and the genres and themes of manga (AniList) |
 | **Wikidata · Wikipedia** | Links between sites, awards, subgenres and themes, posters and summaries |
-| **TMDB · KinoCheck · YouTube** | Trailers, cast photos, release dates, posters Wikipedia lacks |
+| **TMDB · KinoCheck · YouTube** | Trailers, cast photos, release dates, age ratings, posters Wikipedia lacks |
 | **TVmaze · Open Library** | Series posters, book covers |
 
 ## How it stays fresh
@@ -109,7 +109,7 @@ Every Monday a GitHub Action re-reads the sources, commits the new data and rede
 | AniList | The API its own pages read, asked only for the titles listed here |
 | Wikipedia | Each article's categories, for the subgenres, themes and countries of films and series |
 | Wikidata | Links between sites, and award winners: Oscars, Palme d'Or, Golden Lion, Golden Bear, BAFTA, Golden Globes, Emmys, Pulitzer, Booker, International Booker, National Book Award, Hugo, Nebula, Women's Prize, Newbery, The Game Awards, BAFTA Games, D.I.C.E., GDC and Golden Joystick |
-| TMDB | Trailers (with `TMDB_API_KEY` set as a repository secret), cast photos matched by name to IMDb's cast, posters where Wikipedia has none, recent films' release dates in cinemas, on digital, on streaming services and on disc (the US's, or the film's own country's), checked daily, and every film's release day and series' premiere |
+| TMDB | Trailers (with `TMDB_API_KEY` set as a repository secret), cast photos matched by name to IMDb's cast, posters where Wikipedia has none, recent films' release dates in cinemas, on digital, on streaming services and on disc (the US's, or the film's own country's), checked daily, every film's release day and series' premiere, and age ratings (the US one, else another country's) |
 | KinoCheck, YouTube | More trailers, up to two backups per title; every video in use is checked with YouTube's oEmbed each month |
 | Open Library | Book covers, fetched once, shrunk to WebP and kept in `covers/`, so they load from GitHub's CDN |
 
