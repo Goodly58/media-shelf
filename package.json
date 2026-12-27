@@ -1,7 +1,7 @@
 {
   "name": "media-shelf",
   "private": true,
-  "description": "A fast, filterable catalogue of PC games, books, manga, films, TV series and anime, ranked by critics and fans.",
+  "description": "A fast, filterable catalogue of PC games, books, films, TV series, anime and manga, ranked by critics and fans.",
   "license": "MIT",
   "scripts": {
     "build": "node scripts/build.js",

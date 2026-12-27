@@ -4,7 +4,7 @@
 
 # Shelf
 
-**Games, books, manga, films, series and anime in one place, ranked by the people who score them.**
+**Games, books, films, series, anime and manga in one place, ranked by the people who score them.**
 
 IMDb · Metacritic · Rotten Tomatoes · Steam · Goodreads · MyAnimeList
 

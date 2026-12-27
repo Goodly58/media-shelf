@@ -4,7 +4,7 @@
    games. On the site, anime films and series share a shelf of their own, and so do manga, so they
    are taken out of the others here, as the site is built. The refresh knows nothing of it. */
 
-const SHELVES = ['games', 'books', 'manga', 'movies', 'shows', 'anime'];
+const SHELVES = ['games', 'books', 'movies', 'shows', 'anime', 'manga'];
 /** The files in data/ a shelf's titles come from. */
 const FROM = { games: ['games'], books: ['books'], manga: ['books'], movies: ['movies'], shows: ['shows'], anime: ['movies', 'shows'] };
 
@@ -26,12 +26,12 @@ function shelve(data) {
   return {
     games: data.games,
     books: data.books.filter((r) => !isManga(r)),
-    manga: data.books.filter(isManga).map(asManga),
     movies: data.movies.filter((r) => !isAnime(r)),
     shows: data.shows.filter((r) => !isAnime(r)),
     // Most IMDb votes first, as both files are, so the numbers still pack as steps down (pack.js).
     anime: [...data.movies.filter(isAnime).map((r) => asAnime(r, true)), ...data.shows.filter(isAnime).map((r) => asAnime(r, false))]
       .sort((a, b) => (b.votes || 0) - (a.votes || 0)),
+    manga: data.books.filter(isManga).map(asManga),
   };
 }
 

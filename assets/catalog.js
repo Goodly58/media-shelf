@@ -1,4 +1,4 @@
-/* Shelf · catalogue pages (games, books, manga, films, series, anime). */
+/* Shelf · catalogue pages (games, books, films, series, anime, manga). */
 (function () {
   'use strict';
   var S = window.Shelf, icon = S.icon, esc = S.esc;

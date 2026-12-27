@@ -191,7 +191,7 @@ function homePage() {
   for (let i = 0; i < 6; i++) for (const k of ['movies', 'shows', 'games', 'anime', 'books', 'manga']) if (recent[k][i]) fresh.push(card(k, recent[k][i], metaOf(k, recent[k][i])));
 
   const rows = [
-    ...['movies', 'shows', 'anime', 'games', 'books', 'manga'].map((k) =>
+    ...['movies', 'shows', 'anime', 'manga', 'games', 'books'].map((k) =>
       row(`Top ${k === 'manga' || k === 'anime' ? k : LABEL[k].toLowerCase()}`, k, top(k, 18).map((x) => card(k, x, metaOf(k, x))), PAGE[k])),
     fresh.length >= 6 ? row(`New in ${THIS_YEAR}`, null, fresh, null) : '',
     row('Horror', 'movies', top('movies', 18, (x) => (x.genres || []).includes('Horror') && x.votes > 50000).map((x) => card('movies', x, metaOf('movies', x))), 'movies.html?genre=Horror'),
@@ -384,7 +384,7 @@ async function publish() {
 
 page({
   file: 'index.html', title: 'Shelf · Find your next game, book, film, series, anime or manga',
-  description: 'Games, books, manga, films, series and anime ranked by IMDb, Metacritic, Rotten Tomatoes, Steam, Goodreads and MyAnimeList. Free, fast, no sign-up.',
+  description: 'Games, books, films, series, anime and manga ranked by IMDb, Metacritic, Rotten Tomatoes, Steam, Goodreads and MyAnimeList. Free, fast, no sign-up.',
   body: homePage(), current: 'home',
   scripts: `<script>
 document.querySelectorAll('.scroller').forEach(function (s) {
@@ -424,7 +424,7 @@ const FAQ = [
   ['How does Top rated order things?', 'By rating, weighed by how many people gave it, so a 9.0 from a few thousand votes does not outrank an 8.8 from a million. Films and series go by IMDb, books by Goodreads, games by Metacritic, and anime and manga by MyAnimeList. To see another source\'s order, sort by it.'],
   ['Which titles are listed?', 'Films and series with 10,000 or more IMDb votes, books with 10,000 or more Goodreads ratings, and PC games scored by Metacritic or with 10,000 or more Steam reviews. Anime and manga need only 1,000, as most of their fans rate elsewhere, and those popular on MyAnimeList (on 100,000 people\'s lists for an anime, 20,000 for a manga) only 100.'],
   ['How do I leave out a genre or a country?', 'Tap it twice. The first tap picks it, the second leaves it out and strikes its name through, and a third clears it. Themes, awards, length, release and status work the same way.'],
-  ['Where did the anime in Films and Series go, and the manga in Books?', 'To shelves of their own. Anime has both series and films, with a switch beside its heading for one or the other, and Manga is next to Books.'],
+  ['Where did the anime in Films and Series go, and the manga in Books?', 'To shelves of their own. Anime has both series and films, with a switch beside its heading for one or the other, and Manga is next to it.'],
   ['Why does a series\' MyAnimeList or AniList score link to its first season?', 'Those sites score each season by itself, so a series shows the score of the season it began with.'],
   ['How often is it updated?', 'Scores and new titles every week, trailers and release dates every day.'],
   ['When will a film in cinemas be on streaming, digital or DVD?', 'A recent film\'s details show when it reached cinemas and when it comes to digital (to rent or buy), to a streaming service and to Blu-ray and DVD, as soon as the dates are announced. Filters, then Release, lists the films in cinemas now. The dates are the US ones (or the film\'s own country\'s, for one released at home only there), from TMDB.'],

@@ -44,10 +44,10 @@
   var KINDS = {
     games: { label: 'Games', one: 'game', many: 'games', page: 'games.html' },
     books: { label: 'Books', one: 'book', many: 'books', page: 'books.html' },
-    manga: { label: 'Manga', one: 'manga', many: 'manga', page: 'manga.html' },
     movies: { label: 'Films', one: 'film', many: 'films', page: 'movies.html' },
     shows: { label: 'Series', one: 'series', many: 'series', page: 'shows.html' },
     anime: { label: 'Anime', one: 'anime', many: 'anime', page: 'anime.html' },
+    manga: { label: 'Manga', one: 'manga', many: 'manga', page: 'manga.html' },
   };
   /* What a title is, whichever shelf it stands on: anime is films (film: 1) and series, manga is
      books. Saved, hidden and finished titles are kept under this. */
