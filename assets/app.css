@@ -185,6 +185,10 @@ h1, h2, h3 { margin: 0; line-height: 1.15; letter-spacing: -.02em; }
 .chip .count { background: var(--acc); color: var(--acc-ink); border-radius: 999px; font-size: 11px; padding: 1px 7px; }
 .chip small { color: var(--mut-2); margin-left: 6px; font-weight: 500; }
 .chip[aria-pressed="true"] small { color: inherit; opacity: .6; }
+/* Left out: its name struck through, not its count. */
+.chip[aria-pressed="mixed"], .pill.not { color: var(--text); text-decoration: line-through; text-decoration-color: var(--bad); text-decoration-thickness: 1px; }
+.chip[aria-pressed="mixed"] { border-color: var(--bad); }
+.chip[aria-pressed="mixed"] small { display: inline-block; text-decoration: none; }
 .chip:disabled { opacity: .35; cursor: default; }
 .chip:disabled:hover { color: var(--mut); border-color: var(--line); }
 .chip.expand { color: var(--text); border-style: dashed; }

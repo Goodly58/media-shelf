@@ -109,6 +109,14 @@
 
   var items = [], byId = {}, idx = {}, genreCount = {}, tagCount = {}, avgTop = 0;
   var results = [], shown = 0, PAGE = 60, loaded = false;
+  // Manga had the genres of Books until December 2026: what they are called now, as genres or as themes. Some it has no more.
+  var RENAMED = kind === 'manga' ? {
+    genres: { 'Science Fiction': 'Sci-Fi', 'Mystery & Thriller': 'Mystery', 'Literary Fiction': 'Drama', 'Humor & Satire': 'Comedy', Paranormal: 'Supernatural' },
+    tags: { 'Historical Fiction': 'Historical', 'Crime & Detective': 'Crime', 'Food Writing': 'Food', 'Short Stories': 'Anthology' },
+    gone: ['Young Adult', 'Teen', 'Art, Music & Film', 'Travel & Food', 'Memoir & Biography', 'History & Politics'],
+  } : null;
+  // What can be left out as well as picked, and the list that says so. In an address a "-" goes before the name.
+  var NOT = { genres: 'noGenres', tags: 'noTags', country: 'noCountry', award: 'noAward' };
   var state = readURL();
   // Ids of the cards the page was built with (the default list), if they are still on it.
   var pre = [].map.call(grid.querySelectorAll('.card[data-id]'), function (c) { return c.getAttribute('data-id'); });
@@ -118,15 +126,9 @@
   // type: '' both, 'series' or 'films' (anime).
   // years: the stretches of years picked, [[from, to], ...], a decade each or one typed in; spans: the
   // same with neighbours joined, which is what filters (setYears keeps the two together).
-  function defaults() { return { q: '', sort: 'top', genres: [], tags: [], match: 'all', country: [], years: [], spans: [], min: null, votes: null, len: '', status: '', saved: false, hidden: false, done: '', who: '', rel: '', type: '', award: [], view: '', rsort: 'shuffle' }; }
+  function defaults() { return { q: '', sort: 'top', genres: [], tags: [], match: 'all', country: [], years: [], spans: [], min: null, votes: null, len: '', status: '', saved: false, hidden: false, done: '', who: '', rel: '', type: '', noGenres: [], noTags: [], noCountry: [], noAward: [], award: [], view: '', rsort: 'shuffle' }; }
 
   /* ------------------------------------------------------------- url state */
-  // Manga had the genres of Books until December 2026: what they are called now, as genres or as themes. Some it has no more.
-  var RENAMED = kind === 'manga' ? {
-    genres: { 'Science Fiction': 'Sci-Fi', 'Mystery & Thriller': 'Mystery', 'Literary Fiction': 'Drama', 'Humor & Satire': 'Comedy', Paranormal: 'Supernatural' },
-    tags: { 'Historical Fiction': 'Historical', 'Crime & Detective': 'Crime', 'Food Writing': 'Food', 'Short Stories': 'Anthology' },
-    gone: ['Young Adult', 'Teen', 'Art, Music & Film', 'Travel & Food', 'Memoir & Biography', 'History & Politics'],
-  } : null;
   function renamed(s) {
     if (!RENAMED) return;
     var said = s.genres.concat(s.tags).filter(function (x) { return RENAMED.gone.indexOf(x) < 0; }), as = function (k, own) {
@@ -137,31 +139,37 @@
     var genres = as('genres', s.genres);
     s.tags = as('tags', s.tags); s.genres = genres;
   }
+  /* Of length, release and status: one that is picked, rather than none or one left out ("-long"). */
+  function isPick(v) { return Boolean(v) && v.charAt(0) !== '-'; }
   function readURL() {
     var p = new URLSearchParams(location.search);
     var s = defaults();
+    var read = function (key, list) {
+      s[key] = list.filter(isPick);
+      s[NOT[key]] = list.filter(function (x) { return x && !isPick(x); }).map(function (x) { return x.slice(1); });
+    };
     s.q = p.get('q') || '';
     s.type = kind === 'anime' && /^(series|films)$/.test(p.get('type') || '') ? p.get('type') : '';
     if (CONFIG.sorts.some(function (x) { return x[0] === p.get('sort'); })) s.sort = p.get('sort');
     // (A comma with a space after it is part of a name: Art, Music & Film.)
-    s.genres = (p.get('genre') || '').split(/,(?! )/).filter(Boolean);
-    s.tags = (p.get('theme') || '').split(',').filter(Boolean);
+    read('genres', (p.get('genre') || '').split(/,(?! )/));
+    read('tags', (p.get('theme') || '').split(','));
     renamed(s);
     s.match = p.get('match') === 'any' ? 'any' : 'all';
-    s.country = (p.get('country') || '').split(',').filter(Boolean);
-    s.award = (p.get('award') || '').split(',').filter(function (k) { return S.AWARD_NAMES[k]; });
+    read('country', (p.get('country') || '').split(','));
+    read('award', (p.get('award') || '').split(',').filter(function (k) { return S.AWARD_NAMES[k.replace(/^-/, '')]; }));
     setYears(s, (p.get('years') || '').split(',').map(function (x) { var y = x.split('-'); return [Number(y[0]) || null, Number(y[1]) || null]; }));
     s.min = p.get('min') != null ? Number(p.get('min')) : null;
     s.votes = Number(p.get('votes')) > 0 ? Number(p.get('votes')) : null;
-    s.len = p.get('length') || '';
-    s.status = p.get('status') || '';
+    s.len = /^-?(short|mid|long)$/.test(p.get('length') || '') ? p.get('length') : '';
+    s.status = /^-?(ongoing|ended|mini)$/.test(p.get('status') || '') ? p.get('status') : '';
     s.saved = p.get('saved') === '1';
     s.hidden = TRAILERS && !s.saved && p.get('hidden') === '1';
     s.done = p.get('seen') === 'no' || p.get('seen') === 'yes' ? p.get('seen') : '';
     s.who = CAST ? (p.get('who') || '').trim() : '';
-    s.rel = FILMS && /^(cinema|new)$/.test(p.get('rel') || '') ? p.get('rel') : '';
+    s.rel = FILMS && /^-?(cinema|new)$/.test(p.get('rel') || '') ? p.get('rel') : '';
     // One title cannot have both a film's length and a series' status.
-    Object.assign(s, s.type ? ofType(s.type) : s.len || s.rel ? { status: '' } : {});
+    Object.assign(s, s.type ? ofType(s.type) : (isPick(s.len) || isPick(s.rel)) && isPick(s.status) ? { status: '' } : {});
     s.view = p.get('view') === 'trailers' && TRAILERS ? 'trailers' : '';
     if (CONFIG.sorts.some(function (x) { return x[0] === p.get('rsort'); })) s.rsort = p.get('rsort');
     return s;
@@ -170,11 +178,13 @@
     var p = new URLSearchParams();
     if (state.q) p.set('q', state.q);
     if (state.sort !== 'top') p.set('sort', state.sort);
-    if (state.genres.length) p.set('genre', state.genres.join(','));
-    if (state.tags.length) p.set('theme', state.tags.join(','));
+    var write = function (name, key) {
+      var l = state[key].concat(state[NOT[key]].map(function (x) { return '-' + x; }));
+      if (l.length) p.set(name, l.join(','));
+    };
+    write('genre', 'genres'); write('theme', 'tags');
     if (state.match === 'any' && state.genres.length + state.tags.length) p.set('match', 'any');
-    if (state.country.length) p.set('country', state.country.join(','));
-    if (state.award.length) p.set('award', state.award.join(','));
+    write('country', 'country'); write('award', 'award');
     if (state.spans.length) p.set('years', state.spans.map(function (y) { return (y[0] || '') + '-' + (y[1] || ''); }).join(','));
     if (state.min != null) p.set('min', state.min);
     if (state.votes) p.set('votes', state.votes);
@@ -378,6 +388,16 @@
     }
     return !s.who || hasPerson(r, s.who);
   }
+  /* Whether a title's list has any of those picked. */
+  function hasOne(list, picks) { return Boolean(list) && picks.some(function (x) { return list.indexOf(x) >= 0; }); }
+  /* A row of single choices (length, release, status): none, the one picked, or all but the one left out. */
+  function passes(want, is) { return !want || (isPick(want) ? is(want) : !is(want.slice(1))); }
+  function isLength(r, v) {
+    // (A series' runtime is an episode's.)
+    var m = typeOf(r) === 'movies' && r.runtime;
+    return Boolean(m) && (v === 'short' ? m < 90 : v === 'mid' ? m >= 90 && m <= 120 : m > 120);
+  }
+  function isStatus(r, v) { return !r.film && (v === 'mini' ? Boolean(r.mini) : !r.mini && (v === 'ended') === Boolean(r.end)); }
   /* Everything except genres and themes: the pool the genre picker counts within. */
   function matchesBase(r, s) {
     if (!matchesText(r, s)) return false;
@@ -386,29 +406,15 @@
     // How many people it is rated by: IMDb votes, Goodreads ratings, Steam reviews.
     if (s.votes && !(CONFIG.popular(r) >= s.votes)) return false;
     if (s.type && (s.type === 'films') !== Boolean(r.film)) return false;
-    if (s.len) {
-      // (A series' runtime is an episode's.)
-      var m = typeOf(r) === 'movies' && r.runtime;
-      if (!m) return false;
-      if (s.len === 'short' && m >= 90) return false;
-      if (s.len === 'mid' && (m < 90 || m > 120)) return false;
-      if (s.len === 'long' && m <= 120) return false;
-    }
-    if (s.status) {
-      var mini = Boolean(r.mini);
-      if (r.film) return false;
-      if (s.status === 'mini' && !mini) return false;
-      if (s.status === 'ongoing' && (mini || r.end)) return false;
-      if (s.status === 'ended' && (mini || !r.end)) return false;
-    }
-    if (s.country.length && !(r.country && s.country.some(function (c) { return r.country.indexOf(c) >= 0; }))) return false;
-    // Awards: any of those picked.
-    if (s.award.length && !s.award.some(function (k) { return r._aw.indexOf(k) >= 0; })) return false;
+    if (!passes(s.len, function (v) { return isLength(r, v); }) || !passes(s.status, function (v) { return isStatus(r, v); })) return false;
+    // Countries and awards: any of those picked, none of those left out.
+    if ((s.country.length && !hasOne(r.country, s.country)) || hasOne(r.country, s.noCountry)) return false;
+    if ((s.award.length && !hasOne(r._aw, s.award)) || hasOne(r._aw, s.noAward)) return false;
     if (s.saved && !S.Favs.has(typeOf(r), r.id)) return false;
     if (s.hidden && !S.Hidden.has(typeOf(r), r.id)) return false;
     if (s.done && (s.done === 'yes') !== S.Done.has(typeOf(r), r.id)) return false;
     // In cinemas now, or new at home (scripts/refresh/releases.mjs).
-    if (s.rel && S.relState(r) !== s.rel) return false;
+    if (!passes(s.rel, function (v) { return S.relState(r) === v; })) return false;
     return true;
   }
   /* In the billed cast, or among the directors (series: creators). */
@@ -424,7 +430,8 @@
     for (var t = 0; t < s.tags.length; t++) if (r.tags && r.tags.indexOf(s.tags[t]) >= 0) return true;
     return false;
   }
-  function matches(r, s) { return matchesBase(r, s) && (s.match === 'any' ? hasAny(r, s) : hasAll(r, s)); }
+  function leftOut(r, s) { return hasOne(r.genres, s.noGenres) || hasOne(r.tags, s.noTags); }
+  function matches(r, s) { return matchesBase(r, s) && !leftOut(r, s) && (s.match === 'any' ? hasAny(r, s) : hasAll(r, s)); }
 
   var SORTERS = {
     top: function (a, b) { return b._top - a._top; },
@@ -539,46 +546,89 @@
       (n ? '<button class="link-btn" id="surprise">' + icon('shuffle', 'sm') + ' Surprise me</button>' : '');
   }
 
+  /* ---------------------------------------------------------------- picks */
+  /* A choice is picked by a tap, left out by the next (its name struck through) and neither by a third. */
+  function pickOf(key, v) {
+    if (NOT[key]) return state[key].indexOf(v) >= 0 ? 'true' : state[NOT[key]].indexOf(v) >= 0 ? 'mixed' : 'false';
+    var cur = segValue(key);
+    return cur === v ? 'true' : v && cur === '-' + v ? 'mixed' : 'false';
+  }
+  function pressed(key, v) { var p = pickOf(key, v); return 'aria-pressed="' + p + '"' + (p === 'mixed' ? ' title="Left out"' : ''); }
+  function press(b, key, v) {
+    var p = pickOf(key, v);
+    b.setAttribute('aria-pressed', p);
+    if (p === 'mixed') b.title = 'Left out'; else b.removeAttribute('title');
+  }
+  function tapped(key, v) {
+    var was = pickOf(key, v);
+    unpick(key, v);
+    if (was !== 'mixed') state[was === 'true' ? NOT[key] : key].push(v);
+  }
+  function unpick(key, v) {
+    [key, NOT[key]].forEach(function (k) { state[k] = state[k].filter(function (x) { return x !== v; }); });
+  }
+  /* Genres and themes, picked or left out. */
+  function kindCount() { return state.genres.length + state.tags.length + state.noGenres.length + state.noTags.length; }
+  function clearKinds() { state.genres = []; state.tags = []; state.noGenres = []; state.noTags = []; }
+  function countIn(counts, list) { (list || []).forEach(function (x) { counts[x] = (counts[x] || 0) + 1; }); }
+  /* Titles per country or award (of: a title's), within everything else picked: how many each has of those
+     that are not left out, and how many one that is left out takes with it. */
+  function tally(key, of) {
+    var free = {}, counts = {};
+    free[key] = []; free[NOT[key]] = [];
+    var s2 = Object.assign({}, state, free);
+    items.forEach(function (r) {
+      var list = of(r);
+      if (!list || !list.length || !matches(r, s2)) return;
+      var out = list.filter(function (x) { return state[NOT[key]].indexOf(x) >= 0; });
+      if (!out.length) countIn(counts, list);
+      else if (out.length === 1 && (!state[key].length || hasOne(list, state[key]))) countIn(counts, out);
+    });
+    return counts;
+  }
+
   /* ---------------------------------------------------------- genre chips */
   function byCount(counts) { return function (a, b) { return (counts[b] || 0) - (counts[a] || 0) || a.localeCompare(b); }; }
   /* The quick row: the biggest genres, with anything picked from the full list up front.
      The button that opens the full list sits outside the row, so it is never scrolled away. */
   function renderChips() {
-    var top = Object.keys(genreCount).sort(byCount(genreCount)).slice(0, 12);
-    var extra = state.genres.filter(function (g) { return top.indexOf(g) < 0; });
-    var html = '<button class="chip" type="button" data-chip="" aria-pressed="' + !(state.genres.length || state.tags.length) + '">All</button>';
-    state.tags.forEach(function (t) { html += '<button class="chip" type="button" data-tag="' + esc(t) + '" aria-pressed="true">' + esc(t) + '</button>'; });
+    var top = Object.keys(genreCount).sort(byCount(genreCount)).slice(0, 12), n = kindCount();
+    var extra = state.genres.concat(state.noGenres).filter(function (g) { return top.indexOf(g) < 0; });
+    var html = '<button class="chip" type="button" data-chip="" aria-pressed="' + !n + '">All</button>';
+    state.tags.concat(state.noTags).forEach(function (t) { html += '<button class="chip" type="button" data-tag="' + esc(t) + '" ' + pressed('tags', t) + '>' + esc(t) + '</button>'; });
     extra.concat(top).forEach(function (g) {
-      html += '<button class="chip" type="button" data-chip="' + esc(g) + '" aria-pressed="' + (state.genres.indexOf(g) >= 0) + '">' + esc(g) + '</button>';
+      html += '<button class="chip" type="button" data-chip="' + esc(g) + '" ' + pressed('genres', g) + '>' + esc(g) + '</button>';
     });
     chipsEl.innerHTML = html;
     chipsEl.style.visibility = '';
-    var n = state.genres.length + state.tags.length, gc = $('#genresBtn .count');
+    var gc = $('#genresBtn .count');
     if (gc) { gc.textContent = n; gc.hidden = !n; }
     chipFade();
   }
   var chipFade = S.edgeFade(chipsEl);   // the chip row the page was built with may already overflow
 
   function filterCount() {
-    return (state.spans.length ? 1 : 0) + (state.min != null ? 1 : 0) + (state.votes ? 1 : 0) + (state.len ? 1 : 0) + (state.status ? 1 : 0) + (state.saved ? 1 : 0) + (state.hidden ? 1 : 0) + (state.done ? 1 : 0) + (state.rel ? 1 : 0) + (state.country.length ? 1 : 0) + (state.award.length ? 1 : 0);
+    return (state.spans.length ? 1 : 0) + (state.min != null ? 1 : 0) + (state.votes ? 1 : 0) + (state.len ? 1 : 0) + (state.status ? 1 : 0) + (state.saved ? 1 : 0) + (state.hidden ? 1 : 0) + (state.done ? 1 : 0) + (state.rel ? 1 : 0) + (state.country.length + state.noCountry.length ? 1 : 0) + (state.award.length + state.noAward.length ? 1 : 0);
   }
   function renderActive() {
     var pills = [];
-    var add = function (label, key, val) { pills.push('<button class="pill" data-drop="' + key + '" data-val="' + esc(val || '') + '">' + esc(label) + icon('x') + '</button>'); };
+    var add = function (label, key, val, not) { pills.push('<button class="pill' + (not ? ' not" title="Left out' : '') + '" data-drop="' + key + '" data-val="' + esc(val || '') + '">' + esc(label) + icon('x') + '</button>'); };
+    var one = function (names, key) { var v = state[key]; if (v) add(names[v.replace('-', '')], key, '', !isPick(v)); };
+    var each = function (key, name) { [key, NOT[key]].forEach(function (k, i) { state[k].forEach(function (x) { add(name(x), key, x, i); }); }); };
     if (state.who) add(state.who, 'who');
-    if (state.rel) add(REL[state.rel], 'rel');
+    one(REL, 'rel');
     state.spans.forEach(function (y, i) { var end = lastYear(y); add(!y[0] ? 'Up to ' + end : y[0] === end ? end : y[0] + '–' + end, 'years', String(i)); });
     if (state.min != null) add(S.METRICS[CONFIG.min.key].label + ' ' + CONFIG.min.fmt(state.min) + (CONFIG.min.key === 'mc' ? '' : '+'), 'min');
     if (state.votes) add(S.compact(state.votes) + '+ ' + CONFIG.votes.unit, 'votes');
-    if (state.len) add({ short: 'Under 90 min', mid: '90 to 120 min', long: 'Over 2 hours' }[state.len], 'len');
-    if (state.status) add({ ongoing: 'Ongoing', ended: 'Ended', mini: 'Miniseries' }[state.status], 'status');
-    state.country.forEach(function (c) { add(c, 'country', c); });
-    state.award.forEach(function (k) { add(S.AWARD_NAMES[k][0], 'award', k); });
+    one({ short: 'Under 90 min', mid: '90 to 120 min', long: 'Over 2 hours' }, 'len');
+    one({ ongoing: 'Ongoing', ended: 'Ended', mini: 'Miniseries' }, 'status');
+    each('country', String);
+    each('award', function (k) { return S.AWARD_NAMES[k][0]; });
     if (state.saved) add('Saved', 'saved');
     if (state.hidden) add('Hidden', 'hidden');
     if (state.done) add(S.DONE[kind][state.done === 'yes' ? 0 : 2], 'done');
     if (state.q) add('“' + state.q + '”', 'q');
-    var total = pills.length + state.genres.length + state.tags.length;
+    var total = pills.length + kindCount();
     activeEl.innerHTML = pills.join('') + (total > 1 ? '<button class="link-btn" data-reset>Clear all</button>' : '');
     var fb = $('#filtersBtn .count');
     var n = filterCount();
@@ -598,14 +648,16 @@
   function renderShow() { $('#genreShow').textContent = showLabel(); $('#filterShow').textContent = showLabel(); }
 
   /* What each genre and theme would give, given everything else that is picked.
-     "Match all" counts what each would narrow the list to; "match any" counts each on its own. */
+     "Match all" counts what each would narrow the list to; "match any" counts each on its own.
+     One left out counts the titles it alone keeps off the list. */
   function pickerCounts() {
     var gc = {}, tc = {};
     for (var i = 0; i < items.length; i++) {
       var r = items[i];
       if (!matchesBase(r, state) || (state.match === 'all' && !hasAll(r, state))) continue;
-      if (r.genres) for (var a = 0; a < r.genres.length; a++) gc[r.genres[a]] = (gc[r.genres[a]] || 0) + 1;
-      if (r.tags) for (var b = 0; b < r.tags.length; b++) tc[r.tags[b]] = (tc[r.tags[b]] || 0) + 1;
+      if (!leftOut(r, state)) { countIn(gc, r.genres); countIn(tc, r.tags); continue; }
+      var g = (r.genres || []).filter(function (x) { return state.noGenres.indexOf(x) >= 0; }), t = (r.tags || []).filter(function (x) { return state.noTags.indexOf(x) >= 0; });
+      if (g.length + t.length === 1 && (state.match === 'all' || hasAny(r, state))) { countIn(gc, g); countIn(tc, t); }
     }
     return { gc: gc, tc: tc };
   }
@@ -622,10 +674,11 @@
         .concat([['More', rest]]).filter(function (g) { return g[1].length; });
     }
     var c = pickerCounts(), raw = $('#genreFind').value.trim(), find = squash(raw);
-    var section = function (title, list, attr, counts, sel, limit) {
+    var section = function (title, list, attr, counts, key, limit) {
+      var picked = function (n) { return pickOf(key, n) !== 'false'; };
       var hit = find && squash(title).indexOf(find) >= 0;
       var names = list.filter(function (n) {
-        if (sel.indexOf(n) >= 0) return true;
+        if (picked(n)) return true;
         if (!find) return counts[n] > 0;
         return squash(n).indexOf(find) >= 0 || (hit && counts[n] > 0);
       }).sort(byCount(counts));
@@ -633,21 +686,21 @@
       var more = 0;
       if (limit && !find && !expanded[title] && names.length > limit + 2) {
         var keep = names.slice(0, limit);
-        names.slice(limit).forEach(function (n) { if (sel.indexOf(n) >= 0) keep.push(n); });
+        names.slice(limit).forEach(function (n) { if (picked(n)) keep.push(n); });
         more = names.length - keep.length;
         names = keep;
       }
       return '<div class="opt-group"><h3>' + esc(title) + '</h3><div class="opt-wrap">' + names.map(function (n) {
-        var k = counts[n] || 0, on = sel.indexOf(n) >= 0;
-        return '<button class="chip" type="button" ' + attr + '="' + esc(n) + '" aria-pressed="' + on + '"' + (k || on ? '' : ' disabled') + '>' +
+        var k = counts[n] || 0;
+        return '<button class="chip" type="button" ' + attr + '="' + esc(n) + '" ' + pressed(key, n) + (k || picked(n) ? '' : ' disabled') + '>' +
           esc(n) + '<small>' + k.toLocaleString() + '</small></button>';
       }).join('') + (more ? '<button class="chip expand" type="button" data-expand="' + esc(title) + '">+ ' + more + ' more</button>' : '') + '</div></div>';
     };
     // Themes that belong to a picked genre (Slasher under Horror) come first.
     var lead = groups.filter(function (g) { return g[0].split(' & ').some(function (p) { return state.genres.indexOf(p) >= 0; }); });
-    var html = section('Genres', Object.keys(genreCount), 'data-chip', c.gc, state.genres, 0) +
+    var html = section('Genres', Object.keys(genreCount), 'data-chip', c.gc, 'genres', 0) +
       lead.concat(groups.filter(function (g) { return lead.indexOf(g) < 0; })).map(function (g) {
-        return section(g[0], g[1], 'data-tag', c.tc, state.tags, 10);
+        return section(g[0], g[1], 'data-tag', c.tc, 'tags', 10);
       }).join('');
     $('#genreBody').innerHTML = html || '<p class="p-hint">' + (find ? 'Nothing matches “' + esc(raw) + '”' : 'Nothing left with these filters') + '</p>';
     pickerHead();
@@ -656,18 +709,19 @@
     var c = pickerCounts();
     genresDlg.querySelectorAll('#genreBody [data-chip], #genreBody [data-tag]').forEach(function (b) {
       var isGenre = b.hasAttribute('data-chip'), name = b.getAttribute(isGenre ? 'data-chip' : 'data-tag');
-      var k = (isGenre ? c.gc : c.tc)[name] || 0, on = (isGenre ? state.genres : state.tags).indexOf(name) >= 0;
-      b.setAttribute('aria-pressed', String(on));
-      b.disabled = !k && !on;
+      var k = (isGenre ? c.gc : c.tc)[name] || 0, key = isGenre ? 'genres' : 'tags';
+      press(b, key, name);
+      b.disabled = !k && pickOf(key, name) === 'false';
       b.lastChild.textContent = k.toLocaleString();
     });
     pickerHead();
   }
   function pickerHead() {
-    var pill = function (attr) { return function (n) { return '<button class="pill" type="button" ' + attr + '="' + esc(n) + '" aria-label="Remove ' + esc(n) + '">' + esc(n) + icon('x') + '</button>'; }; };
-    $('#genreSel').innerHTML = state.genres.map(pill('data-chip')).join('') + state.tags.map(pill('data-tag')).join('');
+    var pill = function (attr, not) { return function (n) { return '<button class="pill' + (not ? ' not' : '') + '" type="button" ' + attr + '="' + esc(n) + '" aria-label="Remove ' + esc(n) + '">' + esc(n) + icon('x') + '</button>'; }; };
+    $('#genreSel').innerHTML = state.genres.map(pill('data-chip')).join('') + state.tags.map(pill('data-tag')).join('') +
+      state.noGenres.map(pill('data-chip', true)).join('') + state.noTags.map(pill('data-tag', true)).join('');
     genresDlg.querySelectorAll('[data-match]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-match') === state.match)); });
-    $('#genreClear').hidden = !(state.genres.length || state.tags.length);
+    $('#genreClear').hidden = !kindCount();
   }
   function openGenres() {
     $('#genreFind').value = '';
@@ -684,19 +738,12 @@
 
   /* Countries of origin, from each title's Wikipedia categories, counted within everything else picked. */
   var allCountries = false;
-  function countryCounts() {
-    var s2 = Object.assign({}, state, { country: [] }), cc = {};
-    for (var i = 0; i < items.length; i++) {
-      var r = items[i];
-      if (r.country && r.country.length && matches(r, s2)) for (var j = 0; j < r.country.length; j++) cc[r.country[j]] = (cc[r.country[j]] || 0) + 1;
-    }
-    return cc;
-  }
+  function countryCounts() { return tally('country', function (r) { return r.country; }); }
   function refreshCountries() {
     var cc = countryCounts();
     filtersDlg.querySelectorAll('[data-country]').forEach(function (b) {
       var x = b.getAttribute('data-country');
-      b.setAttribute('aria-pressed', String(state.country.indexOf(x) >= 0));
+      press(b, 'country', x);
       b.lastChild.textContent = (cc[x] || 0).toLocaleString();
     });
     var vc = voteCounts();
@@ -708,7 +755,7 @@
     var recount = function (key, counts) {
       filtersDlg.querySelectorAll('[data-seg="' + key + '"]').forEach(function (b) {
         var v = b.getAttribute('data-val');
-        b.setAttribute('aria-pressed', String(state[key] === v));
+        press(b, key, v);
         if (v) b.lastChild.textContent = (counts[v] || 0).toLocaleString();
       });
     };
@@ -716,7 +763,7 @@
     var ac = awardCounts();
     filtersDlg.querySelectorAll('[data-award]').forEach(function (b) {
       var k = b.getAttribute('data-award');
-      b.setAttribute('aria-pressed', String(state.award.indexOf(k) >= 0));
+      press(b, 'award', k);
       b.lastChild.textContent = (ac[k] || 0).toLocaleString();
     });
   }
@@ -743,14 +790,7 @@
     return rc;
   }
   /* Award winners per award, within everything else picked. */
-  function awardCounts() {
-    var s2 = Object.assign({}, state, { award: [] }), ac = {};
-    for (var i = 0; i < items.length; i++) {
-      var r = items[i];
-      if (r._aw.length && matches(r, s2)) for (var j = 0; j < r._aw.length; j++) ac[r._aw[j]] = (ac[r._aw[j]] || 0) + 1;
-    }
-    return ac;
-  }
+  function awardCounts() { return tally('award', function (r) { return r._aw; }); }
   var AWARD_ORDER = ['picture', 'oscar', 'palme', 'lion', 'bear', 'bafta', 'globe', 'emmy', 'pulitzer', 'booker', 'intbooker', 'nba', 'hugo', 'nebula', 'womens', 'newbery', 'goty', 'tga', 'baftag', 'dice', 'gdc', 'joystick'];
 
   function openFilters() {
@@ -781,18 +821,18 @@
     if (CAST) {
       var cc = countryCounts(), all = Object.keys(cc).sort(byCount(cc));
       var list = allCountries ? all : all.slice(0, 12);
-      state.country.forEach(function (x) { if (list.indexOf(x) < 0) list.push(x); });
+      state.country.concat(state.noCountry).forEach(function (x) { if (list.indexOf(x) < 0) list.push(x); });
       if (list.length) html += '<div class="row-field"><label>Country</label><div class="seg">' + list.map(function (x) {
-        return '<button class="chip" type="button" data-country="' + esc(x) + '" aria-pressed="' + (state.country.indexOf(x) >= 0) + '">' + esc(x) + '<small>' + (cc[x] || 0).toLocaleString() + '</small></button>';
+        return '<button class="chip" type="button" data-country="' + esc(x) + '" ' + pressed('country', x) + '>' + esc(x) + '<small>' + (cc[x] || 0).toLocaleString() + '</small></button>';
       }).join('') + (all.length > list.length ? '<button class="chip expand" type="button" data-more-countries>+ ' + (all.length - list.length) + ' more</button>' : '') + '</div></div>';
     }
     // Hidden titles can be listed (and brought back) once there are any.
     var show = [['', 'Everything'], ['saved', 'Saved only']];
     if (TRAILERS && (state.hidden || anyIn(S.Hidden))) show.push(['hidden', 'Hidden']);
     // Awards this shelf's titles have won, with how many of those listed have won each.
-    var ac = awardCounts(), ak = AWARD_ORDER.filter(function (k) { return ac[k] || state.award.indexOf(k) >= 0; });
+    var ac = awardCounts(), ak = AWARD_ORDER.filter(function (k) { return ac[k] || pickOf('award', k) !== 'false'; });
     if (ak.length) html += '<div class="row-field"><label>Awards</label><div class="seg">' + ak.map(function (k) {
-      return '<button class="chip" type="button" data-award="' + k + '" aria-pressed="' + (state.award.indexOf(k) >= 0) + '">' + esc(S.AWARD_NAMES[k][0]) + '<small>' + (ac[k] || 0).toLocaleString() + '</small></button>';
+      return '<button class="chip" type="button" data-award="' + k + '" ' + pressed('award', k) + '>' + esc(S.AWARD_NAMES[k][0]) + '<small>' + (ac[k] || 0).toLocaleString() + '</small></button>';
     }).join('') + '</div></div>';
     // Finished titles (watched, read, played) can be left out, or listed alone, once there are any;
     // an export from where they were logged marks them all at once.
@@ -813,9 +853,8 @@
      leaves, once the list is in. With no label, the choices alone, for a row built around them. */
   function segValue(key) { return key === 'show' ? (state.saved ? 'saved' : state.hidden ? 'hidden' : '') : state[key]; }
   function seg(label, key, opts, counts) {
-    var cur = segValue(key);
     var chips = opts.map(function (o) {
-      return '<button class="chip" type="button" data-seg="' + key + '" data-val="' + o[0] + '" aria-pressed="' + (cur === o[0]) + '">' + o[1] + (counts && loaded && o[0] ? '<small>' + (counts[o[0]] || 0).toLocaleString() + '</small>' : '') + '</button>';
+      return '<button class="chip" type="button" data-seg="' + key + '" data-val="' + o[0] + '" ' + pressed(key, o[0]) + '>' + o[1] + (counts && loaded && o[0] ? '<small>' + (counts[o[0]] || 0).toLocaleString() + '</small>' : '') + '</button>';
     }).join('');
     return label == null ? chips : '<div class="row-field"><label>' + label + '</label><div class="seg" role="group" aria-label="' + label + '">' + chips + '</div></div>';
   }
@@ -1311,7 +1350,7 @@
   function searchBeside() {
     var q = state.q, who = state.who, el = $('#beside');
     if (!q && !who) return;
-    var go = opening && MOVED && !state.view && !filterCount() && !state.genres.length && !state.tags.length;
+    var go = opening && MOVED && !state.view && !filterCount() && !kindCount();
     BESIDE.forEach(function (k) {
       besideRows(k).then(function (rows) {
         var hits = rows.filter(function (r) { return matchesText(r, { q: q, who: who }); });
@@ -1354,8 +1393,6 @@
   $('#q + .clear, .field .clear').addEventListener('click', function () { qEl.value = ''; qEl.parentNode.classList.remove('has-value'); state.q = ''; apply(); qEl.focus(); });
   sortEl.addEventListener('change', function () { state.sort = sortEl.value; apply(); });
 
-  function toggleIn(list, v) { var i = list.indexOf(v); if (i >= 0) list.splice(i, 1); else list.push(v); }
-
   document.addEventListener('click', function (e) {
     var t = e.target;
     var fav = t.closest('[data-fav]');
@@ -1385,9 +1422,10 @@
     if (chip) {
       e.preventDefault();
       var g = chip.getAttribute('data-chip');
-      if (!g) { state.genres = []; state.tags = []; }
-      else if (chip.closest('#detailBody')) { state.genres = [g]; state.tags = []; detailDlg.close(); }
-      else toggleIn(state.genres, g);
+      if (!g) clearKinds();
+      else if (chip.closest('#detailBody')) { clearKinds(); state.genres = [g]; detailDlg.close(); }
+      else if (chip.closest('.pill')) unpick('genres', g);
+      else tapped('genres', g);
       apply(true);
       return;
     }
@@ -1395,8 +1433,10 @@
     if (tag) {
       e.preventDefault();
       var v = tag.getAttribute('data-tag');
-      if (tag.closest('#detailBody')) { state.genres = []; state.tags = [v]; detailDlg.close(); }
-      else toggleIn(state.tags, v);
+      if (tag.closest('#detailBody')) { clearKinds(); state.tags = [v]; detailDlg.close(); }
+      // (In the trailer feed a theme is the playing title's own, so it is only picked there or not.)
+      else if (tag.closest('.pill') || (tag.closest('.reel-tags') && pickOf('tags', v) === 'true')) unpick('tags', v);
+      else tapped('tags', v);
       apply(true);
       return;
     }
@@ -1409,11 +1449,11 @@
     if (t.closest('[data-open="genres"]')) { openGenres(); return; }
     var mt = t.closest('[data-match]');
     if (mt) { state.match = mt.getAttribute('data-match'); apply(true); layoutPicker(); return; }
-    if (t.closest('#genreClear')) { state.genres = []; state.tags = []; apply(true); layoutPicker(); return; }
+    if (t.closest('#genreClear')) { clearKinds(); apply(true); layoutPicker(); return; }
     var ex = t.closest('[data-expand]');
     if (ex) { expanded[ex.getAttribute('data-expand')] = true; layoutPicker(); return; }
     var ct = t.closest('[data-country]');
-    if (ct) { toggleIn(state.country, ct.getAttribute('data-country')); apply(true); return; }
+    if (ct) { tapped('country', ct.getAttribute('data-country')); apply(true); return; }
     var vt = t.closest('[data-votes]');
     if (vt) {
       var vv = Number(vt.getAttribute('data-votes')) || null;
@@ -1422,7 +1462,7 @@
       return;
     }
     var aw = t.closest('[data-award]');
-    if (aw) { toggleIn(state.award, aw.getAttribute('data-award')); apply(true); return; }
+    if (aw) { tapped('award', aw.getAttribute('data-award')); apply(true); return; }
     if (t.closest('[data-more-countries]')) { allCountries = true; openFilters(); return; }
     if (t.closest('#filtersBtn')) { openFilters(); return; }
     if (t.closest('[data-trailers]') && TRAILERS && loaded) { e.preventDefault(); openReels(null, true); return; }
@@ -1447,11 +1487,15 @@
     var sg = t.closest('[data-seg]');
     if (sg) {
       var key = sg.getAttribute('data-seg'), val = sg.getAttribute('data-val');
-      if (key === 'show') { state.saved = val === 'saved'; state.hidden = val === 'hidden'; } else state[key] = val;
-      // (Anime: the other type's.)
-      if (val && (key === 'len' || key === 'rel')) state.status = '';
-      if (val && key === 'status') state.len = state.rel = '';
-      filtersDlg.querySelectorAll('[data-seg]').forEach(function (c) { c.setAttribute('aria-pressed', String(segValue(c.getAttribute('data-seg')) === c.getAttribute('data-val'))); });
+      if (key === 'show') { state.saved = val === 'saved'; state.hidden = val === 'hidden'; }
+      else if (key === 'done') state.done = val;
+      else { var wasOn = pickOf(key, val); state[key] = !val || wasOn === 'mixed' ? '' : wasOn === 'true' ? '-' + val : val; }
+      // (Anime: the other type's, which no title can have as well.)
+      if (isPick(state.status)) {
+        if (key === 'status') { if (isPick(state.len)) state.len = ''; if (isPick(state.rel)) state.rel = ''; }
+        else if ((key === 'len' || key === 'rel') && isPick(state[key])) state.status = '';
+      }
+      filtersDlg.querySelectorAll('[data-seg]').forEach(function (c) { press(c, c.getAttribute('data-seg'), c.getAttribute('data-val')); });
       apply(true);
       return;
     }
@@ -1464,8 +1508,7 @@
       else if (d === 'q') { state.q = ''; qEl.value = ''; qEl.parentNode.classList.remove('has-value'); }
       else if (d === 'saved') state.saved = false;
       else if (d === 'hidden') state.hidden = false;
-      else if (d === 'country') state.country = state.country.filter(function (c) { return c !== drop.getAttribute('data-val'); });
-      else if (d === 'award') state.award = state.award.filter(function (k) { return k !== drop.getAttribute('data-val'); });
+      else if (NOT[d]) unpick(d, drop.getAttribute('data-val'));
       else state[d] = '';
       apply(true);
       return;
@@ -1581,6 +1624,7 @@
     avgTop: function () { return avgTop; },
     state: function () { return state; },
     filterCount: filterCount,
+    kindCount: kindCount,
     sorters: SORTERS, sorts: CONFIG.sorts,
     setOrder: function (v) { state.rsort = v; writeURL(); if (window.ShelfReels) window.ShelfReels.refresh(); },
     openFilters: openFilters,

@@ -193,7 +193,7 @@
     '</div>';
   }
   function counts() {
-    var st = C.state(), g = st.genres.length + st.tags.length, f = C.filterCount();
+    var g = C.kindCount(), f = C.filterCount();
     [['genres', g], ['filters', f]].forEach(function (x) {
       var el = dlg.querySelector('[data-count="' + x[0] + '"]');
       if (el) { el.textContent = x[1]; el.hidden = !x[1]; }

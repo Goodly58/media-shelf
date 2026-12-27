@@ -56,7 +56,7 @@ IMDb · Metacritic · Rotten Tomatoes · Steam · Goodreads · MyAnimeList
 
 ### Also on board
 
-- **Filters that count.** Genres, themes, countries, years, length, awards, a minimum rating and a minimum number of votes, each showing how many titles it leaves.
+- **Filters that count.** Genres, themes, countries, years, length, awards, a minimum rating and a minimum number of votes, each showing how many titles it leaves. A second tap leaves one out instead.
 - **Anime and manga, by their own fans.** Each has a shelf of its own, ranked by MyAnimeList, with AniList's scores beside it.
 - **Follow a person.** Tap anyone in the cast, or a director, for everything else they are in.
 - **From cinema to sofa.** A film in cinemas shows when it comes to digital, streaming and Blu-ray, and Filters lists what is in cinemas now.
