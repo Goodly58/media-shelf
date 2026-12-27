@@ -114,6 +114,7 @@ export async function mergeScreen(prevMovies, prevShows) {
     const had = (o.tags || []).filter((x) => SCREEN_TAG_NAMES.has(x));
     const tags = c ? screenTags(c, w.genres) : known && !had.some((x) => x !== 'Anime') ? screenTags(null, w.genres) : had;
     const anime = isAnime(t, animeList, tags.includes('Anime')), from = c ? screenCountries(c) : (o.country || []);
+    const fan = anime ? fans(t.id, 'anime') : {};
     const row = {
       id: t.id,
       title: t.title,
@@ -139,7 +140,7 @@ export async function mergeScreen(prevMovies, prevShows) {
       imdb: t.imdb, votes: t.votes,
       mc: null, mcN: null, mcu: null, mcuN: null, mcSlug: null,
       rt: null, rtN: null, rta: null, rtaN: null, rtPath: null,
-      ...fanScores(anime ? fans(t.id, 'anime') : {}, o),
+      ...fanScores(fan, o),
       // Series: TVmaze's portrait art first; Wikipedia's lead image is often a logo. TMDB's poster
       // stands in where neither has one (scripts/refresh/posters.mjs).
       img: (t.kind === 'shows' && (tvmaze[t.id]?.img || (/tvmaze/.test(hadImg) ? hadImg : null))) || wikiImg || hadImg ||
@@ -192,9 +193,9 @@ export async function mergeScreen(prevMovies, prevShows) {
       if (o.rta != null) { row.rta = o.rta; row.rtaN = o.rtaN || null; row.rtPath = o.rtPath || null; }
     }
     // Its age rating; until TMDB has been asked for it, the last one stands.
-    const asked = releases[t.id]?.certs, age = ageRating({ certs: asked, mc: mcAge(t.id, m, owners), rt: page?.age }, (x) => { odd[x] = (odd[x] || 0) + 1; });
+    const asked = releases[t.id]?.certs, age = ageRating({ certs: asked, mc: mcAge(t.id, m, owners), rt: page?.age, mal: fan?.age }, (x) => { odd[x] = (odd[x] || 0) + 1; });
     row.age = age?.age || (asked ? null : o.age) || null;
-    const by = age ? (/^(US|mc|rt)$/.test(age.from) ? age.from : 'elsewhere') : row.age ? 'before' : 'none';
+    const by = age ? (/^(US|mc|rt|mal)$/.test(age.from) ? age.from : 'elsewhere') : row.age ? 'before' : 'none';
     rated[by] = (rated[by] || 0) + 1;
     if (t.kind === 'shows') {
       row.end = t.end;

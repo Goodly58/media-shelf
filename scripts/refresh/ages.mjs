@@ -1,6 +1,7 @@
 /* Age ratings of films and series. The one a title has in the US (PG-13, TV-MA), as TMDB has it, else
    Metacritic or Rotten Tomatoes, whose pages are read for their scores anyway. One never rated there
-   goes by the age another country gives it ("15+"), from what TMDB has of the rest of the world. */
+   goes by the age other countries give it ("15+"), from what TMDB has of the rest of the world, and
+   an anime none has rated by MyAnimeList's. */
 
 /** The US ratings, films' (MPA) and television's. */
 export const US = ['G', 'PG', 'PG-13', 'R', 'NC-17', 'TV-Y', 'TV-Y7', 'TV-G', 'TV-PG', 'TV-14', 'TV-MA'];
@@ -19,25 +20,32 @@ const WORDS = {
   GB: { U: ALL, UC: ALL, PG }, IE: { G: ALL, PG }, AU: { G: ALL, P: ALL, C: ALL, PG, M: '15+' }, NZ: { G: ALL, PG, M: '16+', R: '18+' },
   CA: { G: ALL, C: ALL, PG, A: '18+', R: '18+' }, 'CA-QC': { G: ALL }, IN: { U: ALL, UA: '12+', 'U/A': '12+', A: '18+' },
   DE: { FSK0: ALL }, NL: { AL: ALL }, BE: { AL: ALL, ALL, KT: ALL, 'KT/EA': ALL, KNT: '16+' }, FR: { U: ALL, TP: ALL }, LU: { EA: ALL },
-  ES: { A: ALL, AI: ALL, APTA: ALL, TP: ALL, INFANTIL: ALL, X: '18+' }, IT: { T: ALL }, PT: { 'PÚBLICOS': ALL, P: '18+' }, GR: { K: ALL }, BR: { L: ALL },
+  ES: { A: ALL, AI: ALL, APTA: ALL, TP: ALL, INFANTIL: ALL, X: '18+' }, IT: { T: ALL }, PT: { 'PÚBLICOS': ALL, P: '18+' }, GR: { K: ALL }, BR: { L: ALL, ELIVRE: ALL },
   SE: { BTL: ALL }, NO: { A: ALL }, DK: { A: ALL }, FI: { S: ALL, T: ALL }, IS: { L: ALL }, HU: { KN: ALL, X: '18+' }, CZ: { U: ALL }, SK: { U: ALL },
   BG: { A: ALL, B: ALL, X: '18+' }, RO: { AG: ALL }, LT: { V: ALL }, LV: { U: ALL }, EE: { PERE: ALL, L: ALL },
   JP: { G: ALL }, KR: { ALL, 'RESTRICTEDSCREENING': '18+' }, HK: { I: ALL, IIA: '12+', IIB: '15+', III: '18+' }, TW: { '普遍級': ALL, G: ALL, P: '6+', PG: '12+', R: '18+' },
   SG: { G: ALL, PG }, MY: { U: ALL }, PH: { G: ALL, PG, X: '18+', SPG: '16+' }, TH: { P: ALL, G: ALL }, ID: { SU: ALL }, ZA: { A: ALL, PG },
-  MX: { AA: ALL, A: ALL, B: '12+', C: '18+', D: '18+' }, AR: { ATP: ALL, C: '18+' }, CL: { TE: ALL }, CO: { T: ALL }, PE: { APT: ALL }, TR: { 'GENELIZLEYICIKITLESI': ALL },
+  MX: { AA: ALL, A: ALL, B: '12+', C: '18+', D: '18+' }, AR: { ATP: ALL, C: '18+' }, CL: { TE: ALL }, CO: { T: ALL }, PE: { APT: ALL }, TR: { 'GENELIZLEYICI': ALL, 'GENELIZLEYICIKITLESI': ALL },
 };
 /** What a country's rating says, as a title shows it: "All ages", "PG", "15+"; null for none, undefined for one not known here. */
 export function ageIn(country, label) {
   const l = String(label ?? '').trim();
-  const word = (WORDS[country] || {})[l.toUpperCase().replace(/\s+/g, '')];
+  const word = (WORDS[country] || {})[l.replace(/[İı]/g, 'I').toUpperCase().replace(/\s+/g, '')];
   if (word) return word;
   const n = l.match(/(?:^|\D)(\d{1,2})(?!\d)/);
   if (n) return Number(n[1]) > 21 ? undefined : Number(n[1]) < 4 ? ALL : `${Math.min(18, Number(n[1]))}+`;
   return NONE.test(l) ? null : undefined;
 }
-// Whose word is taken first: boards close to the US one, then those that rate with a number. The ones that let
-// nearly everything through for everyone (France, Denmark) are asked last.
-const ORDER = ['GB', 'IE', 'AU', 'NZ', 'CA', 'DE', 'NL', 'SG', 'IN', 'KR', 'BR', 'ZA', 'HK', 'TW', 'PH', 'MY', 'JP', 'FI', 'HU', 'PT', 'ES', 'MX', 'AR', 'RU', 'NO', 'IT', 'SE', 'BE', 'DK', 'FR'];
+/** What MyAnimeList says ("R - 17+ (violence & profanity)"), the same way. */
+export function malAge(label) {
+  const l = String(label || '').trim();
+  return /^G\b/.test(l) ? ALL : /^PG-13/.test(l) ? '13+' : /^PG\b/.test(l) ? PG : /^Rx/.test(l) ? '18+' : /^R\b/.test(l) ? '17+' : null;
+}
+// Boards that let nearly everything through for everyone: asked only when no other has rated a title.
+const LENIENT = ['FR', 'DK', 'SE', 'NO', 'BE', 'IT', 'ES'];
+const years = (age) => (age === ALL ? 0 : age === PG ? 8 : parseInt(age, 10));
+/** The one in the middle of several countries' ages, the older of two. */
+const middle = (l) => l.sort((a, b) => years(a.age) - years(b.age) || a.from.localeCompare(b.from))[Math.floor(l.length / 2)] || null;
 
 /** The rating a list of { label, day } (a country's, for a film's several releases) comes to: the most given, of those the latest. */
 function oneOf(list, ok) {
@@ -61,17 +69,25 @@ export function certsOf(j) {
 }
 
 /**
- * The age rating a title shows, and where it is from: { age, from } or null. certs: certsOf; mc, rt: what those
- * two sites say. odd: called with each rating not known here, for the log.
+ * The age rating a title shows, and where it is from: { age, from } or null. certs: certsOf; mc, rt, mal: what those
+ * three sites say. odd: called with each rating not known here, for the log.
+ *
+ * NC-17 stands only while nobody says otherwise: TMDB's visitors give it to what is TV-MA on Netflix, and to films
+ * that were cut or rated again to be an R (Hard Target, Midnight Cowboy). Outside the US, Britain's word is taken
+ * first, whose board is the closest to the US one, then the middle of what the others say, so that no one country's
+ * slip or leniency decides.
  */
-export function ageRating({ certs = {}, mc, rt }, odd = () => {}) {
-  for (const [from, label] of [['US', certs.US], ['mc', mc], ['rt', rt]]) { const age = usRating(label); if (age) return { age, from }; }
-  const rest = Object.keys(certs || {}).filter((c) => c !== 'US');
-  const at = (c) => (ORDER.includes(c) ? ORDER.indexOf(c) : ORDER.length);
-  for (const c of rest.sort((a, b) => at(a) - at(b) || a.localeCompare(b))) {
-    const age = ageIn(c, certs[c]);
-    if (age) return { age, from: c };
-    if (age === undefined) odd(`${c} ${certs[c]}`);
+export function ageRating({ certs, mc, rt, mal }, odd = () => {}) {
+  const us = [['US', certs?.US], ['mc', mc], ['rt', rt]].map(([from, label]) => ({ age: usRating(label), from })).filter((x) => x.age);
+  const anime = malAge(mal) ? { age: malAge(mal), from: 'mal' } : null;
+  const said = us.find((x) => x.age !== 'NC-17') || (us.length ? anime || us[0] : null);
+  if (said) return said;
+  const rest = [];
+  for (const [from, label] of Object.entries(certs || {})) {
+    if (from === 'US') continue;
+    const age = ageIn(from, label);
+    if (age) rest.push({ age, from }); else if (age === undefined) odd(`${from} ${label}`);
   }
-  return null;
+  return rest.find((x) => x.from === 'GB') || rest.find((x) => x.from === 'IE')
+    || middle(rest.filter((x) => !LENIENT.includes(x.from))) || middle(rest) || anime;
 }

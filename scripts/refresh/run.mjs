@@ -249,7 +249,7 @@ await Promise.all([
   }),
   step('fans', async () => {
     // MyAnimeList's and AniList's scores of the anime and manga: MyAnimeList's lists first, which AniList's part looks names up in.
-    const list = loadAnime(), ids = new Map([...before.movies, ...before.shows].map((r) => [r.id, { alId: r.alId, malId: r.malId }]));
+    const list = loadAnime(), ids = new Map([...before.movies, ...before.shows].map((r) => [r.id, { alId: r.alId, malId: r.malId, ageless: !r.age || r.age === 'NC-17' }]));
     const titles = {
       anime: selected().filter((t) => isAnime(t, list) && !FIXED.dubs[t.id]).map((t) => ({ id: t.id, kind: t.kind, title: t.title, alt: t.original, year: t.year, ...ids.get(t.id) })),
       manga: before.books.filter(isManga),

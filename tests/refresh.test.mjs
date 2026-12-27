@@ -11,7 +11,7 @@ import { loadAnime, isAnime, fromJapan, FIXED } from '../scripts/refresh/anime.m
 import { tmdbFaces, facesFor } from '../scripts/refresh/castphotos.mjs';
 import { tmdbPoster } from '../scripts/refresh/posters.mjs';
 import { releaseInfo, releaseDue, service, primaryDay, VERSION } from '../scripts/refresh/releases.mjs';
-import { usRating, ageIn, certsOf, ageRating } from '../scripts/refresh/ages.mjs';
+import { usRating, ageIn, malAge, certsOf, ageRating } from '../scripts/refresh/ages.mjs';
 import { publishedOn } from '../scripts/refresh/books.mjs';
 import { reviewSummary, tagsOf, listed } from '../scripts/refresh/steam.mjs';
 import { screenTags, screenBroad, screenCountries, gameTags, bookGenres, bookTags, mangaWords, mangaWordsOfBook, inMangaWords, clientTaxonomy } from '../scripts/refresh/taxonomy.mjs';
@@ -438,7 +438,9 @@ console.log('release days');
   ok('age ratings: no rating, and one not known', ageIn('GB', 'NR') === null && ageIn('GB', '') === null && ageIn('XX', 'Q') === undefined);
   const odd = [], from = (x) => { const a = ageRating(x, (o) => odd.push(o)); return a && `${a.age} ${a.from}`; };
   ok('age ratings: the US one first, by TMDB, Metacritic and Rotten Tomatoes', from({ certs: { GB: '15', US: 'R' }, mc: 'PG-13' }) === 'R US' && from({ certs: { GB: '15' }, mc: 'PG-13', rt: 'R' }) === 'PG-13 mc' && from({ certs: { GB: '15' }, mc: 'Not Rated', rt: 'TV-14' }) === 'TV-14 rt');
-  ok('age ratings: else Britain\'s, and France\'s last', from({ certs: { FR: 'TP', IN: 'A', GB: '15' } }) === '15+ GB' && from({ certs: { FR: 'TP', XX: 'Q', DE: '12' } }) === '12+ DE' && from({ certs: { FR: 'TP' } }) === 'All ages FR');
+  ok('age ratings: NC-17 gives way to any other US one, or an anime\'s on MyAnimeList', from({ certs: { US: 'NC-17' }, mc: 'R' }) === 'R mc' && from({ certs: { US: 'NC-17' }, mc: 'NC-17' }) === 'NC-17 US' && from({ certs: { US: 'R' }, mc: 'NC-17' }) === 'R US' && from({ certs: { US: 'NC-17' }, mal: 'R - 17+ (violence & profanity)' }) === '17+ mal');
+  ok('age ratings: else Britain\'s, then the middle of the others\', and France\'s only alone', from({ certs: { FR: 'TP', IN: 'A', GB: '15' } }) === '15+ GB' && from({ certs: { BR: 'L', DE: '12', AU: 'M', FR: 'TP' } }) === '12+ DE' && from({ certs: { BR: 'L', DE: '16' } }) === '16+ DE' && from({ certs: { FR: 'TP' } }) === 'All ages FR');
+  ok('age ratings: MyAnimeList\'s for an anime no country has rated', from({ certs: { JP: 'G' }, mal: 'R - 17+' }) === 'All ages JP' && from({ certs: {}, mal: 'PG-13 - Teens 13 or older' }) === '13+ mal' && ['G - All Ages', 'PG - Children', 'R+ - Mild Nudity', 'Rx - Hentai', 'None', null].map(malAge).join() === 'All ages,PG,17+,18+,,');
   ok('age ratings: one that is not known is passed over, and said', from({ certs: { GB: 'QQ', DE: '16' } }) === '16+ DE' && odd.join() === 'GB QQ' && from({ certs: {} }) === null && from({}) === null, odd);
 }
 ok('a film\'s day is TMDB\'s release date, a series\' its first air date', primaryDay({ release_date: '1994-09-23' }, 'movies') === '1994-09-23' && primaryDay({ first_air_date: '2008-01-20', release_date: '1999-01-01' }, 'shows') === '2008-01-20');

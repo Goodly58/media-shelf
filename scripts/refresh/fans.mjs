@@ -41,7 +41,8 @@ export function parseMalList(html) {
 export function parseMalPage(html) {
   const s = Number((html.match(/itemprop="ratingValue"[^>]*>\s*([\d.]+)/) || [])[1]);
   const n = Number(((html.match(/Members:<\/span>\s*([\d,]+)/) || [])[1] || '').replace(/,/g, ''));
-  return { s: s > 0 ? s : null, n: n || 0 };
+  const age = ((html.match(/Rating:<\/span>\s*([^<]+)/) || [])[1] || '').replace(/&amp;/g, '&').trim();
+  return { s: s > 0 ? s : null, n: n || 0, ...(age && age !== 'None' ? { age } : {}) };
 }
 
 /**
@@ -58,7 +59,8 @@ export async function crawlMal(kind, { least, maxPages = 200, budgetMin = 20 } =
     const rows = html ? parseMalList(html) : [];
     // The lists go on well below `least`: a page with no entries, or none with a score, was not read right.
     if (!rows.some((r) => r.s != null)) { wrong = `MyAnimeList's ${kind} list, page ${page + 1}: ${rows.length ? 'no scores' : 'no entries'}`; break; }
-    for (const { id, ...r } of rows) out[id] = { ...r, at };
+    // (An anime's age rating is on its own page only.)
+    for (const { id, ...r } of rows) out[id] = { ...r, age: old[id]?.age, at };
     if (rows.every((r) => r.n < least)) { whole = true; page++; break; }
   }
   // Read in part, or an entry that has since dropped below the line: what was known of the rest stands.
@@ -282,12 +284,14 @@ export async function refreshAniList({ anime, manga }, { budgetMin = 25 } = {}) 
   if (wrong) throw new Error(`Wikidata's links: ${wrong.message}`);
 }
 
-/** MyAnimeList's scores of the entries too little known for its lists: each one's own page, the ones not read longest first. */
+/** MyAnimeList's scores of the entries too little known for its lists: each one's own page, the ones not read longest first.
+    And the page of an anime with no age rating from elsewhere (ageless), once, for the one it has there. */
 export async function refreshMalPages({ anime, manga }, { budgetMin = 15 } = {}) {
   const until = Date.now() + budgetMin * 60e3, now = Date.now(), cache = loadCache('fans');
   let wrong = 0;   // in a row
   for (const [kind, titles] of [['anime', anime], ['manga', manga]]) {
-    const mal = loadCache('mal-' + kind), want = [...new Set(titles.map((t) => cache[t.id]?.mal).filter(Boolean))].filter((id) => !(mal[id]?.at > now - 21 * 864e5));
+    const mal = loadCache('mal-' + kind), ageless = new Set(titles.filter((t) => t.ageless).map((t) => cache[t.id]?.mal));
+    const want = [...new Set(titles.map((t) => cache[t.id]?.mal).filter(Boolean))].filter((id) => !(mal[id]?.at > now - 21 * 864e5) || (ageless.has(id) && !('age' in mal[id])));
     let n = 0;
     for (const id of want.sort((a, b) => (mal[a]?.at || 0) - (mal[b]?.at || 0))) {
       if (Date.now() > until || wrong >= 4) break;
@@ -295,7 +299,7 @@ export async function refreshMalPages({ anime, manga }, { budgetMin = 15 } = {})
         const html = await get(`${MAL}/${kind}/${id}`, { type: 'text', paceMs: 3000, retries: 1, headers: { Accept: 'text/html' } });
         const page = html ? parseMalPage(html) : { s: null, n: 0 };   // no page: the entry is gone
         if (html && !page.n) throw new Error('not an entry');
-        mal[id] = { ...mal[id], ...page, at: Date.now() };
+        mal[id] = { ...mal[id], ...(kind === 'anime' ? { age: null } : {}), ...page, at: Date.now() };
         n++; wrong = 0;
       } catch (e) { wrong++; log(`myanimelist ${kind} ${id}: ${e.message}`); }
     }
@@ -307,7 +311,7 @@ export async function refreshMalPages({ anime, manga }, { budgetMin = 15 } = {})
 
 /**
  * The scores by title, ready to ask: { mal, malN, malId, al, alN, alId } for a title's id, or null before it has
- * been looked for. unread: MyAnimeList has it, but that entry's score has not been read. about: { g, t }, a manga's genres and tags.
+ * been looked for. unread: MyAnimeList has it, but that entry's score has not been read. about: { g, t }, a manga's genres and tags. age: an anime's age rating there.
  */
 export function loadFans() {
   const cache = loadCache('fans'), lists = { anime: loadCache('mal-anime'), manga: loadCache('mal-manga') };
@@ -315,7 +319,7 @@ export function loadFans() {
     const c = cache[id];
     if (!c) return null;
     const m = (c.mal && lists[kind][c.mal]) || {};
-    return { mal: m.s ?? null, malN: m.s != null ? m.n || null : null, malId: c.mal ?? null, al: c.s ?? null, alN: c.s != null ? c.n || null : null, alId: c.al ?? null, unread: Boolean(c.mal) && !lists[kind][c.mal], about: c.g ? { g: c.g, t: c.t } : null };
+    return { mal: m.s ?? null, malN: m.s != null ? m.n || null : null, malId: c.mal ?? null, al: c.s ?? null, alN: c.s != null ? c.n || null : null, alId: c.al ?? null, unread: Boolean(c.mal) && !lists[kind][c.mal], about: c.g ? { g: c.g, t: c.t } : null, age: lists[kind][c.mal]?.age || null };
   };
 }
 
