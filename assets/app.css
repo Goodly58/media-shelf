@@ -178,7 +178,8 @@ h1, h2, h3 { margin: 0; line-height: 1.15; letter-spacing: -.02em; }
   background: transparent; color: var(--mut); font-weight: 550; font-size: 13.5px; white-space: nowrap;
   transition: all .15s;
 }
-.chip:hover { color: var(--text); border-color: var(--mut-2); }
+/* (Not on a touch screen, where it stays on what was tapped last and looks picked.) */
+@media (hover: hover) { .chip:hover { color: var(--text); border-color: var(--mut-2); } }
 .chip[aria-pressed="true"] { background: var(--text); color: var(--bg); border-color: var(--text); }
 .chip.more { color: var(--text); background: var(--card); display: inline-flex; align-items: center; gap: 6px; }
 .chip .count { background: var(--acc); color: var(--acc-ink); border-radius: 999px; font-size: 11px; padding: 1px 7px; }
@@ -542,7 +543,7 @@ dialog.reels::backdrop { background: #05060a; }
 .reel-scores b { color: #fff; font-weight: 750; font-size: 15px; margin-right: 5px; }
 .reel-tags { display: flex; flex-wrap: wrap; gap: 6px; }
 .reel-tags .chip { height: 28px; padding: 0 11px; font-size: 12.5px; color: rgba(255, 255, 255, .86); border-color: rgba(255, 255, 255, .22); }
-.reel-tags .chip:hover { color: #fff; border-color: rgba(255, 255, 255, .5); }
+@media (hover: hover) { .reel-tags .chip:hover { color: #fff; border-color: rgba(255, 255, 255, .5); } }
 .reel-tags .chip[aria-pressed="true"] { background: #f3f5fa; color: #05060a; border-color: #f3f5fa; }
 .reel-act { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .reel-act .btn { background: rgba(255, 255, 255, .1); border-color: rgba(255, 255, 255, .16); color: #fff; }

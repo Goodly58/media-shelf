@@ -340,7 +340,8 @@
 
   /* ------------------------------------------------------------------ years */
   function setYears(s, list) {
-    s.years = list.filter(function (y) { return y[0] || y[1]; });
+    // Up to this year is up to now: it stays open, for next year's titles too.
+    s.years = list.map(function (y) { return [y[0], y[1] && y[1] < THIS_YEAR ? y[1] : null]; }).filter(function (y) { return y[0] || y[1]; });
     s.spans = [];
     s.years.slice().sort(function (a, b) { return (a[0] || -1e9) - (b[0] || -1e9); }).forEach(function (y) {
       var last = s.spans[s.spans.length - 1];
@@ -355,8 +356,18 @@
   function decadeOn(d) {
     return state.years.concat(state.spans).some(function (y) { return (!y[0] || (d[0] && y[0] <= d[0])) && (!y[1] || (d[1] && y[1] >= d[1])); });
   }
-  /* The years typed in, or those the decades add up to; none while they leave a gap. */
-  function yearBounds() { return state.spans.length === 1 ? state.spans[0] : [null, null]; }
+  /* The last year of a stretch: this one, for one with no end. */
+  function lastYear(y) { return y[1] || Math.max(THIS_YEAR, y[0] || 0); }
+  /* The first and last of the years picked, as the two boxes show them: '' for no first year, or for none picked. */
+  function yearBounds() {
+    var l = state.spans, n = l.length;
+    return n ? [l[0][0] || '', lastYear(l[n - 1])] : ['', state.years.length ? THIS_YEAR : ''];
+  }
+  /* The boxes as those years, but for the one being typed in. */
+  function renderYears(typing) {
+    var y = yearBounds();
+    [$('#fFrom'), $('#fTo')].forEach(function (box, i) { if (box !== typing) box.value = y[i]; });
+  }
 
   /* -------------------------------------------------------------- filtering */
   /* What was searched for, and the person whose titles are listed. */
@@ -556,7 +567,7 @@
     var add = function (label, key, val) { pills.push('<button class="pill" data-drop="' + key + '" data-val="' + esc(val || '') + '">' + esc(label) + icon('x') + '</button>'); };
     if (state.who) add(state.who, 'who');
     if (state.rel) add(REL[state.rel], 'rel');
-    state.spans.forEach(function (y, i) { add(y[0] && y[1] ? (y[0] === y[1] ? y[0] : y[0] + '–' + y[1]) : y[0] ? y[0] + ' or later' : 'Up to ' + y[1], 'years', String(i)); });
+    state.spans.forEach(function (y, i) { var end = lastYear(y); add(!y[0] ? 'Up to ' + end : y[0] === end ? end : y[0] + '–' + end, 'years', String(i)); });
     if (state.min != null) add(S.METRICS[CONFIG.min.key].label + ' ' + CONFIG.min.fmt(state.min) + (CONFIG.min.key === 'mc' ? '' : '+'), 'min');
     if (state.votes) add(S.compact(state.votes) + '+ ' + CONFIG.votes.unit, 'votes');
     if (state.len) add({ short: 'Under 90 min', mid: '90 to 120 min', long: 'Over 2 hours' }[state.len], 'len');
@@ -745,8 +756,8 @@
   function openFilters() {
     var m = CONFIG.min, y = yearBounds();
     var html = '<div class="row-field"><label>Released</label><div class="range2">' +
-      '<input type="number" id="fFrom" inputmode="numeric" placeholder="From" max="' + THIS_YEAR + '" value="' + (y[0] || '') + '" aria-label="From year">' +
-      '<span>to</span><input type="number" id="fTo" inputmode="numeric" placeholder="To" max="' + THIS_YEAR + '" value="' + (y[1] || '') + '" aria-label="To year"></div>' +
+      '<input type="number" id="fFrom" inputmode="numeric" placeholder="From" max="' + THIS_YEAR + '" value="' + y[0] + '" aria-label="From year">' +
+      '<span>to</span><input type="number" id="fTo" inputmode="numeric" placeholder="To" max="' + THIS_YEAR + '" value="' + y[1] + '" aria-label="To year"></div>' +
       '<div class="seg">' + DECADES.map(function (d, i) {
         return '<button class="chip" type="button" data-dec="' + i + '" aria-pressed="' + decadeOn(d) + '">' + d[2] + '</button>';
       }).join('') + '</div></div>';
@@ -818,11 +829,16 @@
       var rawFrom = $('#fFrom').value, rawTo = $('#fTo').value;
       // Wait for a whole year: "19" on the way to "1990" is not a filter.
       if ((rawFrom && rawFrom.replace('-', '').length < 3) || (rawTo && rawTo.replace('-', '').length < 3)) return;
+      // Nor is a last year before the first: "201" on the way to "2015". A first year moved past the last goes up to now.
+      if (rawFrom && rawTo && Number(rawTo) < Number(rawFrom)) { if (e.target.id === 'fTo') return; rawTo = ''; }
       setYears(state, [[Number(rawFrom) || null, Number(rawTo) || null]]);
       renderDecades();
+      renderYears(e.target);
       apply(true);
     }
   });
+  // Done typing: both boxes as what is picked.
+  filtersDlg.addEventListener('change', function (e) { if (e.target.id === 'fFrom' || e.target.id === 'fTo') renderYears(); });
 
   /* ------------------------------------------------------------- detail */
   var detailDlg = $('#detailDlg'), current = null;
@@ -1424,8 +1440,7 @@
       var pressed = DECADES[dec.getAttribute('data-dec')];
       setYears(state, DECADES.filter(function (d) { return d === pressed ? !decadeOn(d) : decadeOn(d); }));
       renderDecades();
-      var y = yearBounds();
-      $('#fFrom').value = y[0] || ''; $('#fTo').value = y[1] || '';
+      renderYears();
       apply(true);
       return;
     }
