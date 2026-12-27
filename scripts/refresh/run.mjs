@@ -345,8 +345,8 @@ const { movies, shows, tmdb, backups } = await mergeScreen(before.movies, before
 const credits = { movies: creditLists('movies', movies), shows: creditLists('shows', shows) };
 const withFaces = Object.values(credits).reduce((n, m) => n + Object.values(m).filter((l) => l.some((c) => c[2])).length, 0);
 // TMDB's terms want its logo wherever its data shows: the build credits it for trailers, posters,
-// cast photos and release dates.
-writeMeta({ tmdbTrailers: tmdb, tmdbPosters: [...movies, ...shows].filter((r) => (r.img || '').startsWith(TMDB_IMG)).length, tmdbFaces: withFaces, tmdbReleases: movies.filter((r) => r.rel).length });
+// cast photos, release dates and age ratings.
+writeMeta({ tmdbTrailers: tmdb, tmdbPosters: [...movies, ...shows].filter((r) => (r.img || '').startsWith(TMDB_IMG)).length, tmdbFaces: withFaces, tmdbReleases: movies.filter((r) => r.rel).length, tmdbAges: [...movies, ...shows].filter((r) => r.age).length });
 for (const k of ['movies', 'shows']) writeBackups(k, backups[k]);
 // Each series' episodes (its rows get the grid's size), written below with the series.
 const grids = episodeGrids(shows);

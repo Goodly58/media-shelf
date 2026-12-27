@@ -45,17 +45,24 @@ export async function rtScore(path) {
     title,
     year: Number(String(about.day || '').slice(0, 4)) || null,
     path: finalPath,
+    age: ratedOf(html),
     about,
   };
 }
 
-/** What a page's structured data (near its top, before the scores) says of its title: the cast and
-    the crew it lists, the day it came out, and its genres. */
-export function aboutOf(html) {
-  let d = {};
+/** The title's own block of a page's structured data (near its top, before the scores). */
+function dataOf(html) {
   for (const m of String(html).matchAll(/<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/g)) {
-    try { const j = JSON.parse(m[1]); if (/^(TVSeries|Movie)$/.test(j['@type'])) { d = j; break; } } catch {}
+    try { const j = JSON.parse(m[1]); if (/^(TVSeries|Movie)$/.test(j['@type'])) return j; } catch {}
   }
+  return {};
+}
+/** The age rating it gives ("R"), or null. */
+export const ratedOf = (html) => { const r = dataOf(html).contentRating; return typeof r === 'string' && r ? r : null; };
+
+/** What a page's structured data says of its title: the cast and the crew it lists, the day it came out, and its genres. */
+export function aboutOf(html) {
+  const d = dataOf(html);
   const names = (v) => [].concat(v || []).map((p) => p?.name).filter(Boolean).map(decode);
   return {
     cast: names(d.actor), crew: [d.director, d.creator, d.author, d.producer].flatMap(names),

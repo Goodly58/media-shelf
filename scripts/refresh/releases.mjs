@@ -2,15 +2,16 @@
    dates, asked with the same key as the trailers. They are the US dates, or, for a film released
    at home only in its own country (an Indian film on Prime Video, say), that country's. The same
    answer gives every film its release day, and a series its premiere, which order the shelves'
-   Newest and Oldest within a year.
+   Newest and Oldest within a year, and each country's age rating (ages.mjs).
 
-   Cache 'tmdb-releases': { imdbId: { rel: {...} | null, day, tm, at, v } }, rel as releaseInfo
-   makes it, day as primaryDay (version v: a change to either bumps VERSION, so every title is
-   asked again once). */
+   Cache 'tmdb-releases': { imdbId: { rel: {...} | null, day, certs, tm, at, v } }, rel as releaseInfo
+   makes it, day as primaryDay, certs as certsOf (version v: a change to any bumps VERSION, so every
+   title is asked again once). */
 import { get, loadCache, saveCache, log } from './lib.mjs';
+import { certsOf } from './ages.mjs';
 
 const DAY = 864e5;
-export const VERSION = 3;
+export const VERSION = 4;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /* Subscription services as TMDB's notes name them ("Netflix", "HBO Max", "Paramount+ with
@@ -103,7 +104,7 @@ export function releaseDue(c, now = Date.now(), recent = true) {
 
 /**
  * Ask TMDB about each title ({ id, kind, votes, recent }) due a look, recent films first, then the
- * most voted, until the budget runs out: a film's release dates and day, a series' premiere.
+ * most voted, until the budget runs out: a film's release dates and day, a series' premiere, and both's age ratings.
  */
 export async function refreshReleases(titles, { budgetMin = 15 } = {}) {
   const key = process.env.TMDB_API_KEY;
@@ -113,7 +114,7 @@ export async function refreshReleases(titles, { budgetMin = 15 } = {}) {
   const order = titles.filter((t) => releaseDue(cache[t.id], Date.now(), t.recent))
     .sort((a, b) => (b.recent ? 1 : 0) - (a.recent ? 1 : 0) || (b.votes || 0) - (a.votes || 0));
   const api = (p) => `https://api.themoviedb.org/3${p}${p.includes('?') ? '&' : '?'}api_key=${encodeURIComponent(key)}`;
-  let n = 0, found = 0, errors = 0;
+  let n = 0, found = 0, rated = 0, errors = 0;
   for (const t of order) {
     if (Date.now() > deadline) break;
     // A bad key fails every request: stop rather than run through the whole list.
@@ -126,14 +127,15 @@ export async function refreshReleases(titles, { budgetMin = 15 } = {}) {
         const hit = await get(api(`/find/${t.id}?external_source=imdb_id`), { paceMs: 120 });
         tm = (tv ? hit?.tv_results : hit?.movie_results)?.[0]?.id || null;
       }
-      const j = tm ? await get(api(tv ? `/tv/${tm}` : `/movie/${tm}?append_to_response=release_dates`), { paceMs: 120 }) : null;
-      const rel = tv ? null : releaseInfo(j), day = primaryDay(j, t.kind);
-      cache[t.id] = { rel, day, tm, at: Date.now(), v: VERSION };
+      const j = tm ? await get(api(tv ? `/tv/${tm}?append_to_response=content_ratings` : `/movie/${tm}?append_to_response=release_dates`), { paceMs: 120 }) : null;
+      const rel = tv ? null : releaseInfo(j), day = primaryDay(j, t.kind), certs = certsOf(j);
+      cache[t.id] = { rel, day, certs, tm, at: Date.now(), v: VERSION };
       n++; errors = 0;
       if (rel || day) found++;
+      if (Object.keys(certs).length) rated++;
       if (n % 500 === 0) saveCache('tmdb-releases', cache);
     } catch (e) { errors++; log(`releases: tmdb ${t.id}: ${e.message}`); }
   }
   saveCache('tmdb-releases', cache);
-  log(`releases: asked TMDB about ${n} of ${order.length} due, ${found} with dates`);
+  log(`releases: asked TMDB about ${n} of ${order.length} due, ${found} with dates, ${rated} with an age rating`);
 }

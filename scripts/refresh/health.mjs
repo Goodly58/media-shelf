@@ -48,6 +48,7 @@ export const SOURCES = [
   ['yt-check', 'YouTube trailer checks', 'trailers', (e) => e.ok === true, 0.75],
   ['tmdb-posters', 'TMDB posters', 'posters', (e) => Boolean(e.p), 0.7, (e) => !e.again],
   ['tmdb-releases', 'TMDB release dates', 'releases', (e) => Boolean(e.rel || e.day), 0.8],
+  ['tmdb-releases', 'TMDB age ratings', 'releases', (e) => Object.keys(e.certs || {}).length > 0, 0.8, (e) => e.tm],
 ];
 // Full crawls, judged by size against the previous run: [cache, label, step, smallest share kept].
 export const CRAWLS = [

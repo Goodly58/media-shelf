@@ -7,8 +7,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { loadCache, readData, writeData, fold, decode, log, ROOT, EXCLUDED } from './lib.mjs';
-import { matchScreen, loadOwners, notOwn, metascore, loadMcUsers } from './metacritic.mjs';
+import { matchScreen, loadOwners, notOwn, metascore, mcAge, loadMcUsers } from './metacritic.mjs';
 import { loadEpisodes } from './imdb.mjs';
+import { ageRating } from './ages.mjs';
 import { loadAnime, isAnime, fromJapan, FIXED } from './anime.mjs';
 import { loadFans } from './fans.mjs';
 import { SCREEN_TAGS, GAME_TAGS, screenTags, screenBroad, screenCountries, gameTags, bookGenres, bookTags, mangaWords, mangaWordsOfBook, inMangaWords } from './taxonomy.mjs';
@@ -99,6 +100,7 @@ export async function mergeScreen(prevMovies, prevShows) {
   const mcShow = matchScreen(series, mcTv, wd, 'tv', owners);
   const eps = await loadEpisodes(new Set(series.map((t) => t.id)));
 
+  const rated = {}, odd = {};   // how many age ratings came from where, and those not known (ages.mjs)
   const build = (t, mc) => {
     const o = prev[t.id] || {}, was = (o.was || []).filter((id) => FIXED.dubs[id] === t.id);   // entries it took in (foldDubs)
     const known = Boolean(wd[t.id]);
@@ -133,6 +135,7 @@ export async function mergeScreen(prevMovies, prevShows) {
       country: from.length ? from : anime && fromJapan(t.id, animeList) ? ['Japan'] : [],
       by: (t.kind === 'movies' ? (t.directors || []).slice(0, 2).join(', ')
         : known && w.creators && w.creators.length ? w.creators.slice(0, 2).join(', ') : (o.by || (t.directors || []).slice(0, 2).join(', '))) || null,
+      age: null,
       imdb: t.imdb, votes: t.votes,
       mc: null, mcN: null, mcu: null, mcuN: null, mcSlug: null,
       rt: null, rtN: null, rta: null, rtaN: null, rtPath: null,
@@ -188,6 +191,11 @@ export async function mergeScreen(prevMovies, prevShows) {
       if (o.rt != null) { row.rt = o.rt; row.rtN = o.rtN || null; row.rtPath = o.rtPath || null; }
       if (o.rta != null) { row.rta = o.rta; row.rtaN = o.rtaN || null; row.rtPath = o.rtPath || null; }
     }
+    // Its age rating; until TMDB has been asked for it, the last one stands.
+    const asked = releases[t.id]?.certs, age = ageRating({ certs: asked, mc: mcAge(t.id, m, owners), rt: page?.age }, (x) => { odd[x] = (odd[x] || 0) + 1; });
+    row.age = age?.age || (asked ? null : o.age) || null;
+    const by = age ? (/^(US|mc|rt)$/.test(age.from) ? age.from : 'elsewhere') : row.age ? 'before' : 'none';
+    rated[by] = (rated[by] || 0) + 1;
     if (t.kind === 'shows') {
       row.end = t.end;
       row.mini = t.type === 'tvMiniSeries' || null;
@@ -211,6 +219,7 @@ export async function mergeScreen(prevMovies, prevShows) {
   for (const [name, l] of [['movies', movies], ['shows', shows]]) {
     log(`${name} ${l.length}: mc ${count(l, 'mc')}, mc users ${count(l, 'mcu')}, rt ${count(l, 'rt')}, rt audience ${count(l, 'rta')}, img ${count(l, 'img')}`);
   }
+  log(`age ratings: ${JSON.stringify(rated)}${Object.keys(odd).length ? `; not known: ${Object.entries(odd).sort((a, b) => b[1] - a[1]).slice(0, 40).map(([x, n]) => `${x} (${n})`).join(', ')}` : ''}`);
   // TMDB's terms ask for its logo wherever its data is used; the build shows it when this is above zero.
   const tmdb = [...movies, ...shows].filter((r) => trailer.fromTmdb(r.id, r.yt)).length;
   return { movies, shows, tmdb, backups };

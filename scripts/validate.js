@@ -87,6 +87,8 @@ for (const kind of Object.keys(MIN)) {
     if (r.aw != null && !(Array.isArray(r.aw) && r.aw.every((a) => Array.isArray(a) && a.length >= 3 && a.every((x) => typeof x === 'string')))) fail.push(`${kind} ${r.id}: awards are not [key, years, category, ...] lists`);
     // The day it first came out (Newest and Oldest within a year): a date, and not one far in the future.
     if (r.day != null && !(typeof r.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.day) && r.day.slice(0, 4) <= String(new Date().getFullYear() + 2))) fail.push(`${kind} ${r.id}: day ${r.day} is not a date`);
+    // Its age rating (scripts/refresh/ages.mjs): the US one, or an age.
+    if (r.age != null && !/^(G|PG|PG-13|R|NC-17|TV-(Y|Y7|G|PG|14|MA)|All ages|\d{1,2}\+)$/.test(r.age)) fail.push(`${kind} ${r.id}: age rating ${r.age} is not one`);
     // Release dates (scripts/refresh/releases.mjs): a country, then dates in cinemas, digital and on disc.
     if (r.rel != null) {
       const x = r.rel, D = /^\d{4}-\d{2}-\d{2}$/;

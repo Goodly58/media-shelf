@@ -25,6 +25,7 @@ function reduce(i) {
     score: i.criticScoreSummary?.score ?? null,
     n: i.criticScoreSummary?.reviewCount ?? null,
     user: i.userScore?.score || null, // 0 where too few have rated it
+    age: i.rating || undefined,
     imdb: m ? m[1] : null,
   };
 }
@@ -83,7 +84,7 @@ export function matchScreen(titles, mcRows, wikidata, kindPrefix, owners = {}) {
   }
   const used = new Set();
   const result = new Map();
-  const claim = (t, r, how) => { result.set(t.id, { score: r.score, n: r.n, user: r.user ?? null, slug: r.slug, how }); used.add(r.mcId); };
+  const claim = (t, r, how) => { result.set(t.id, { score: r.score, n: r.n, user: r.user ?? null, slug: r.slug, age: r.age, how }); used.add(r.mcId); };
 
   for (const t of titles) {
     const own = ownPages(owners, t.id).map((p) => bySlug.get(p.slug)).find(Boolean), r = own || byImdb.get(t.id);
@@ -229,6 +230,8 @@ export async function checkOwners(titles, owners, { ids, until = Infinity, cache
   return failedRun < 20 ? done : 0;
 }
 
+/** The age rating the list has for a title, from an entry known to be its own by more than its name. */
+export const mcAge = (id, m, owners) => (m && (m.how === 'own' || (m.how !== 'title' && !ownPages(owners, id).length)) ? m.age || null : null);
 /**
  * What a title shows of Metacritic's critics. m: its match in the list (matchScreen); old: its last
  * row. The list's score where the page there is the title's; else its own page's, as the list leaves

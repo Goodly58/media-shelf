@@ -11,13 +11,14 @@ import { loadAnime, isAnime, fromJapan, FIXED } from '../scripts/refresh/anime.m
 import { tmdbFaces, facesFor } from '../scripts/refresh/castphotos.mjs';
 import { tmdbPoster } from '../scripts/refresh/posters.mjs';
 import { releaseInfo, releaseDue, service, primaryDay, VERSION } from '../scripts/refresh/releases.mjs';
+import { usRating, ageIn, certsOf, ageRating } from '../scripts/refresh/ages.mjs';
 import { publishedOn } from '../scripts/refresh/books.mjs';
 import { reviewSummary, tagsOf, listed } from '../scripts/refresh/steam.mjs';
 import { screenTags, screenBroad, screenCountries, gameTags, bookGenres, bookTags, mangaWords, mangaWordsOfBook, inMangaWords, clientTaxonomy } from '../scripts/refresh/taxonomy.mjs';
 import { fold } from '../scripts/refresh/lib.mjs';
 import { assess } from '../scripts/refresh/health.mjs';
 import { pickTrailer, pickTrailers, kinoPick, kinoRanked, tmdbPick, tmdbRanked } from '../scripts/refresh/trailers.mjs';
-import { slugRT, audienceOf, scoreOf, misread, upToDate, guessRT, aboutOf, isRT, searched, RULE } from '../scripts/refresh/rottentomatoes.mjs';
+import { slugRT, audienceOf, scoreOf, misread, upToDate, guessRT, aboutOf, ratedOf, isRT, searched, RULE } from '../scripts/refresh/rottentomatoes.mjs';
 import { userOf, matchScreen, isOwn, ownPages, notOwn, slugMC, movedTo, nextPage, metascore } from '../scripts/refresh/metacritic.mjs';
 import { coverStem } from '../scripts/refresh/covers.mjs';
 import { steamTrailers, steamDate, steamDay } from '../scripts/refresh/gametrailers.mjs';
@@ -172,6 +173,7 @@ ok('RT addresses: the underscore a last sign leaves, and the original name', gue
 {
   const about = aboutOf('<title>x</title><script type="application/ld+json">{"@type":"BreadcrumbList"}</script><script type="application/ld+json">{"@type":"TVSeries","actor":[{"name":"James Nesbitt &amp; Co"}],"director":{"name":"Ana Lily"},"producer":[{"name":"Joe Oh"}],"dateCreated":"2008-02-07","genre":["Drama"]}</script>');
   ok('RT: who made a title and its first day, from the page', JSON.stringify(about) === '{"cast":["James Nesbitt & Co"],"crew":["Ana Lily","Joe Oh"],"day":"2008-02-07","genres":["Drama"]}', about);
+  ok('RT: its age rating', ratedOf('<script type="application/ld+json">{"@type":"Movie","contentRating":"R"}</script>') === 'R' && ratedOf('<script type="application/ld+json">{"@type":"Movie"}</script>') === null);
   ok('RT: a page without them says nothing', JSON.stringify(aboutOf('<title>x</title>')) === '{"cast":[],"crew":[],"day":null,"genres":[]}');
 
   // The page's side and ours. All real: name and year alone gave four series another one's scores in December 2026.
@@ -423,6 +425,22 @@ ok('the store\'s own score and count', JSON.stringify(reviewSummary(item)) === '
 ok('no reviews, no score', reviewSummary({ success: 1, appid: 1, reviews: { summary_filtered: { review_count: 0, percent_positive: 0 } } }).score === null && reviewSummary({ success: 1, appid: 1 }).score === null && reviewSummary(null).score === null);
 
 console.log('release days');
+{
+  const cert = (label, day = '1999-03-31', type = 3) => ({ certification: label, release_date: day + 'T00:00:00.000Z', type });
+  const film = { release_dates: { results: [{ iso_3166_1: 'US', release_dates: [cert('NR', '1999-03-24', 1), cert('X', '1969-05-25'), cert('R', '1994-02-18'), cert('')] },
+    { iso_3166_1: 'GB', release_dates: [cert('18', '1970-01-01'), cert('15', '1998-01-01')] }, { iso_3166_1: 'JP', release_dates: [cert('')] }] } };
+  ok('age ratings: one per country, the latest of a film rated twice, none where none is given', JSON.stringify(certsOf(film)) === '{"US":"R","GB":"15"}', certsOf(film));
+  ok('age ratings: a series\'', JSON.stringify(certsOf({ content_ratings: { results: [{ iso_3166_1: 'US', rating: 'TV-MA' }, { iso_3166_1: 'DE', rating: '16' }, { iso_3166_1: 'BR', rating: 'NR' }] } })) === '{"US":"TV-MA","DE":"16"}' && JSON.stringify(certsOf(null)) === '{}');
+  ok('age ratings: the US ones, however written', usRating(' pg-13') === 'PG-13' && usRating('TV-Y7-FV') === 'TV-Y7' && usRating('GP') === 'PG' && !usRating('Not Rated') && !usRating('Approved') && !usRating(null));
+  ok('age ratings: a number says its age, wherever it stands', [['GB', '12A'], ['AU', 'MA 15+'], ['IT', 'VM14'], ['PT', 'M/16'], ['IN', 'UA 13+'], ['JP', 'PG12'], ['SG', 'R21'], ['KR', '19']].map((x) => ageIn(...x)).join() === '12+,15+,14+,16+,13+,12+,18+,18+');
+  ok('age ratings: 0 or 3 is for everyone', ageIn('DE', '0') === 'All ages' && ageIn('PT', 'M/3') === 'All ages' && ageIn('DE', '6') === '6+');
+  ok('age ratings: a word means what it does in its country', ageIn('IN', 'A') === '18+' && ageIn('NO', 'A') === 'All ages' && ageIn('IN', 'ua') === '12+' && ageIn('GB', 'PG') === 'PG' && ageIn('AU', 'M') === '15+');
+  ok('age ratings: no rating, and one not known', ageIn('GB', 'NR') === null && ageIn('GB', '') === null && ageIn('XX', 'Q') === undefined);
+  const odd = [], from = (x) => { const a = ageRating(x, (o) => odd.push(o)); return a && `${a.age} ${a.from}`; };
+  ok('age ratings: the US one first, by TMDB, Metacritic and Rotten Tomatoes', from({ certs: { GB: '15', US: 'R' }, mc: 'PG-13' }) === 'R US' && from({ certs: { GB: '15' }, mc: 'PG-13', rt: 'R' }) === 'PG-13 mc' && from({ certs: { GB: '15' }, mc: 'Not Rated', rt: 'TV-14' }) === 'TV-14 rt');
+  ok('age ratings: else Britain\'s, and France\'s last', from({ certs: { FR: 'TP', IN: 'A', GB: '15' } }) === '15+ GB' && from({ certs: { FR: 'TP', XX: 'Q', DE: '12' } }) === '12+ DE' && from({ certs: { FR: 'TP' } }) === 'All ages FR');
+  ok('age ratings: one that is not known is passed over, and said', from({ certs: { GB: 'QQ', DE: '16' } }) === '16+ DE' && odd.join() === 'GB QQ' && from({ certs: {} }) === null && from({}) === null, odd);
+}
 ok('a film\'s day is TMDB\'s release date, a series\' its first air date', primaryDay({ release_date: '1994-09-23' }, 'movies') === '1994-09-23' && primaryDay({ first_air_date: '2008-01-20', release_date: '1999-01-01' }, 'shows') === '2008-01-20');
 ok('no date, or not a date, is no day', primaryDay({ release_date: '' }, 'movies') === null && primaryDay(null, 'movies') === null && primaryDay({ release_date: '2026' }, 'movies') === null);
 ok('the first of a film\'s release dates', firstOfRel({ c: 'US', t: '2026-07-17', d: '2026-11-17', p: '2026-11-17' }) === '2026-07-17' && firstOfRel({ c: 'US', d: '2026-07-03', dn: 'ZEE5' }) === '2026-07-03' && firstOfRel(null) === null);
