@@ -203,10 +203,9 @@
   // A recent film's release dates (r.rel, scripts/refresh/releases.mjs): c country, t cinemas (tl: a
   // limited run), d digital (dn: the service it premieres on), p Blu-ray and DVD, s later streaming.
   /* Which ages a rating is for: '0' for everyone, then from '6' (PG, TV-Y7), '12' (PG-13, TV-14, 15+) or
-     '16' (R, TV-MA, 18+) up; 'none' for a title without one. */
+     '16' (R, TV-MA, 18+) up. */
   var AGES = { G: 0, 'TV-Y': 0, 'TV-G': 0, 'All ages': 0, PG: 8, 'TV-PG': 8, 'TV-Y7': 7, 'PG-13': 13, 'TV-14': 14, R: 17, 'TV-MA': 17, 'NC-17': 18 };
   function ageGroup(r) {
-    if (!r.age) return 'none';
     var n = r.age in AGES ? AGES[r.age] : parseInt(r.age, 10);
     return n >= 16 ? '16' : n >= 12 ? '12' : n >= 6 ? '6' : '0';
   }

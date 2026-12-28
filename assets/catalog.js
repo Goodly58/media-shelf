@@ -118,7 +118,7 @@
   // What can be left out as well as picked, and the list that says so. In an address a "-" goes before the name.
   var NOT = { genres: 'noGenres', tags: 'noTags', country: 'noCountry', award: 'noAward', age: 'noAge' };
   // Age ratings by the age they are for (app.js, ageGroup).
-  var AGE = { 0: 'All ages', 6: '6+', 12: '12+', 16: '16+', none: 'Not rated' }, aged = false;
+  var AGE = { 0: 'All ages', 6: '6+', 12: '12+', 16: '16+' }, aged = false;
   var state = readURL();
   // Ids of the cards the page was built with (the default list), if they are still on it.
   var pre = [].map.call(grid.querySelectorAll('.card[data-id]'), function (c) { return c.getAttribute('data-id'); });
@@ -255,7 +255,7 @@
         r._i = i;
         r._f = S.fold(CONFIG.fields(r));
         r._aw = S.awardKeys(r);
-        r._age = [S.ageGroup(r)];
+        r._age = r.age ? [S.ageGroup(r)] : null;
         if (r.age) aged = true;
         r._day = firstDay(r);
         (r.genres || []).forEach(function (g) { genreCount[g] = (genreCount[g] || 0) + 1; });
@@ -412,7 +412,8 @@
     if (s.votes && !(CONFIG.popular(r) >= s.votes)) return false;
     if (s.type && (s.type === 'films') !== Boolean(r.film)) return false;
     if (!passes(s.len, function (v) { return isLength(r, v); }) || !passes(s.status, function (v) { return isStatus(r, v); })) return false;
-    // Age ratings, countries and awards: any of those picked, none of those left out.
+    // Age ratings, countries and awards: any of those picked, none of those left out. A title without a rating fits no age.
+    if (s.age.length + s.noAge.length && !r._age) return false;
     if ((s.age.length && !hasOne(r._age, s.age)) || hasOne(r._age, s.noAge)) return false;
     if ((s.country.length && !hasOne(r.country, s.country)) || hasOne(r.country, s.noCountry)) return false;
     if ((s.award.length && !hasOne(r._aw, s.award)) || hasOne(r._aw, s.noAward)) return false;
@@ -803,7 +804,7 @@
     return rc;
   }
   /* Titles per age, within everything else picked. */
-  var AGE_ORDER = ['0', '6', '12', '16', 'none'];
+  var AGE_ORDER = ['0', '6', '12', '16'];
   function ageCounts() { return tally('age', function (r) { return r._age; }); }
   /* Award winners per award, within everything else picked. */
   function awardCounts() { return tally('award', function (r) { return r._aw; }); }
@@ -836,7 +837,7 @@
     if (series) html += seg(both ? 'Series status' : 'Status', 'status', [['', 'Any'], ['ongoing', 'Ongoing'], ['ended', 'Ended'], ['mini', 'Miniseries']]);
     if (aged) {
       var gc = ageCounts();
-      html += '<div class="row-field"><label>Age rating</label><div class="seg">' + AGE_ORDER.filter(function (a) { return gc[a] || a !== 'none' || pickOf('age', a) !== 'false'; }).map(function (a) {
+      html += '<div class="row-field"><label>Age rating</label><div class="seg">' + AGE_ORDER.map(function (a) {
         return '<button class="chip" type="button" data-age="' + a + '" ' + pressed('age', a) + '>' + AGE[a] + '<small>' + (gc[a] || 0).toLocaleString() + '</small></button>';
       }).join('') + '</div></div>';
     }
