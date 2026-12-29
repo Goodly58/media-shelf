@@ -44,6 +44,7 @@
     if (!state.items.length) return;
     var kind = state.kind;
     load(kind).then(function (catalogue) {
+      if (kind !== state.kind || !state.items.length) return;   // another was picked, or the list cleared, while it loaded
       var out = window.ShelfBacklog.build({
         items: state.items, catalogue: catalogue, kind: kind,
         minutes: state.mins, minScore: state.floor, status: state.status,
