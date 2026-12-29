@@ -28,6 +28,8 @@ import { loadCache, CACHE } from './lib.mjs';
    judged: which entries count, where some are known to have no answer. */
 // A page RT has under five critics on gives no Tomatometer, and often no audience score, by its own rules.
 const enough = (e) => !(e.n != null && e.n < 5);
+// Nor does Metacritic give a users' score under four ratings, as most pages found late have. One that had a score still counts.
+const rated = (e) => e.had || !(e.n != null && e.n < 4);
 export const SOURCES = [
   // An article, a page elsewhere or a genre: most lesser-known anime have no article of their own.
   ['wikidata', 'Wikidata', 'wikidata', (e) => Boolean(e.wiki || e.mc || e.rt || (e.genres && e.genres.length)), 0.98],
@@ -36,7 +38,7 @@ export const SOURCES = [
   ['tvmaze', 'TVmaze posters', 'tvmaze', (e) => Boolean(e.img), 0.96],
   ['rt', 'Rotten Tomatoes', 'rt', (e) => e.score != null, 0.9, enough],
   ['rt', 'Rotten Tomatoes audience', 'rt', (e) => e.aud != null, 0.85, enough],
-  ['mc-user', 'Metacritic users', 'mcusers', (e) => e.score != null, 0.9],
+  ['mc-user', 'Metacritic users', 'mcusers', (e) => e.score != null, 0.9, rated],
   ['steam-reviews', 'Steam reviews', 'steam', (e) => e.score != null, 0.96],
   ['steam-tags', 'Steam tags', 'steam', (e) => Boolean(e.tags && e.tags.length), 0.94],
   ['mc-games', 'Metacritic games', 'gamesmc', (e) => e.score != null, 0.33],

@@ -288,7 +288,7 @@ export function loadMcUsers(cacheName = 'mc-user') {
 export function userOf(j) {
   const it = j?.data?.item;
   if (!it) return null;
-  const n = Number(it.reviewCount) || 0;
+  const n = it.reviewCount == null ? null : Number(it.reviewCount) || 0;
   const score = it.score == null || it.score === '' ? null : Number(it.score);
   return { score: n >= MIN_USERS && Number.isFinite(score) ? score : null, n };
 }
@@ -305,7 +305,8 @@ export async function userStats(type, slug, platform) {
  * Metacritic user scores for jobs ({ id, type, slug, platform?, year, rank }): never-checked
  * first (most popular first, by rank), then the longest unchecked. A recent title is due
  * again after two weeks, an older one after four months, since a score settles once a
- * title has been out a while. Cache: { id: { slug, score, n, at } | { slug, none, n, at } }.
+ * title has been out a while. Cache: { id: { slug, score, n, at } | { slug, none, n, had, at } },
+ * had: it had a score before (health.mjs).
  */
 export async function refreshMcUsers(jobs, { budgetMin = 55, cacheName = 'mc-user' } = {}) {
   const cache = loadCache(cacheName);
@@ -334,7 +335,8 @@ export async function refreshMcUsers(jobs, { budgetMin = 55, cacheName = 'mc-use
       if (++failedRun >= 20) { log('metacritic users: stopping after 20 failures in a row'); break; }
       continue;
     }
-    cache[j.id] = r && r.score != null ? { slug: j.slug, score: r.score, n: r.n, at: Date.now() } : { slug: j.slug, none: true, n: r ? r.n : null, at: Date.now() };
+    const was = cache[j.id], had = Boolean(was && was.slug === j.slug && (was.had || was.n >= MIN_USERS));
+    cache[j.id] = r && r.score != null ? { slug: j.slug, score: r.score, n: r.n, at: Date.now() } : { slug: j.slug, none: true, n: r ? r.n : null, ...(had && { had }), at: Date.now() };
     done++;
     if (r && r.score != null) scored++;
     if (done % 200 === 0) { saveCache(cacheName, cache); log(`metacritic users: ${done}/${todo.length}, ${scored} scored`); }

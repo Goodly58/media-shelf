@@ -313,6 +313,8 @@ ok('a genre from the first tag that has one, however far down', classifyGame(['C
 console.log('book covers');
 ok('a kept cover is named for its Open Library id', coverStem({ cover: 12836879, gr: '1' }) === '12836879');
 ok('no Open Library cover: the Goodreads one, by Goodreads id', coverStem({ gr: '1237398' }, { 1237398: { img: 'https://example.org/c.jpg' } }) === 'g1237398');
+ok('a Goodreads cover it shows already stays, whatever Open Library has later', coverStem({ cover: 12599141, gr: '7', cv: 'g7' }, { 7: { img: 'https://example.org/c.jpg' } }) === 'g7' && coverStem({ cover: 12836879, gr: '7', cv: '12836879' }, { 7: { img: 'https://example.org/c.jpg' } }) === '12836879');
+ok('Open Library has nothing usable: the Goodreads one, if there is one', coverStem({ cover: 5, gr: '7' }, { 7: { img: 'https://example.org/c.jpg' } }, { 5: 1 }) === 'g7' && coverStem({ cover: 5, gr: '7' }, {}, { 5: 1 }) === '5');
 ok('no cover anywhere: nothing to keep', coverStem({ gr: '5' }, { 5: { none: true } }) === null && coverStem({}) === null);
 
 console.log('source health');
@@ -327,6 +329,9 @@ ok('a few failed requests are not', run(['rt'], { rt: entries(100, 88) }, {}, []
 ok('a sharp drop in answers is a problem', /Rotten Tomatoes/.test(run(['rt'], { rt: entries(100, 30) }).problems.join()));
 ok('RT pages with too few critics to score are not a problem, those with enough are', run(['rt'], { rt: Object.fromEntries([...Array(90)].map((_, i) => [i, { score: null, aud: null, n: i % 5, at: now }])) }).ok
   && !run(['rt'], { rt: Object.fromEntries([...Array(90)].map((_, i) => [i, { score: null, aud: null, n: 30, at: now }])) }).ok);
+const users = (n, e) => run(['mcusers'], { 'mc-user': Object.fromEntries([...Array(n)].map((_, i) => [i, { none: true, ...e(i), at: now }])) }).ok;
+ok('Metacritic pages with under four ratings are not a problem; ones that had a score, have the ratings, or are gone are', users(90, (i) => ({ n: i % 4 }))
+  && !users(90, () => ({ n: 0, had: true })) && !users(90, () => ({ n: 30 })) && !users(90, () => ({ n: null })));
 ok('titles Wikidata knows are answers with or without an article, unknown ones are not', run(['wikidata'], { wikidata: Object.fromEntries([...Array(90)].map((_, i) => [i, { genres: ['anime'], creators: [], at: now }])) }).ok
   && !run(['wikidata'], { wikidata: Object.fromEntries([...Array(90)].map((_, i) => [i, { none: true, genres: [], creators: [], at: now }])) }).ok);
 ok('a small sample is not judged', run(['rt'], { rt: entries(10, 1) }).ok);

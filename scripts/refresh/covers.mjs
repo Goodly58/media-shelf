@@ -4,7 +4,8 @@
    over many seconds, in whatever order the server answered. So each cover is fetched from
    it once, shrunk to the size the grid shows (WebP), and kept in covers/, from where
    GitHub's CDN serves it with the rest of the site; that also spares Open Library every
-   visitor's requests. Books it has no cover for take the one on their Goodreads page.
+   visitor's requests. Books it has no usable cover for take the one on their Goodreads page,
+   and keep it: what Open Library has later may be another edition's, or a page from inside.
 
    A file is named for its source (Open Library's cover id, or g + the Goodreads id), so a
    changed cover is a new address and no cache ever serves a stale one. */
@@ -17,11 +18,14 @@ export const COVER_DIR = path.join(ROOT, 'covers');
 const WIDTH = 240;          // the grid shows covers about 170px wide
 const DAY = 864e5;
 
-/** The name a book's cover is kept under (no extension), or null when it has none to keep. */
-export function coverStem(book, grCovers = {}) {
-  if (book.cover) return String(book.cover);
-  const g = book.gr && grCovers[book.gr];
-  return g && g.img ? 'g' + book.gr : null;
+// Open Library covers that are not the book's: a notice that there is no picture, another edition's.
+const NOT_COVERS = new Set(['13953728', '14098956']);
+/** Whether a book is to show its Goodreads cover: Open Library has none it can use, or it shows that one already. */
+export const fromGoodreads = (book, misses = {}) => !book.cover || /^g/.test(book.cv || '') || NOT_COVERS.has(String(book.cover)) || Boolean(misses[book.cover]);
+/** The name a book's cover is kept under (no extension), or null when it has none to keep. misses: 'cover-misses', below. */
+export function coverStem(book, grCovers = {}, misses = {}) {
+  const g = book.gr && grCovers[book.gr]?.img ? 'g' + book.gr : null;
+  return g && fromGoodreads(book, misses) ? g : book.cover ? String(book.cover) : null;
 }
 export const coverFile = (stem) => path.join(COVER_DIR, stem + '.webp');
 
@@ -30,8 +34,9 @@ export async function shrink(buf) {
   const sharp = (await import('sharp')).default;
   const img = sharp(buf, { failOn: 'none' });
   const meta = await img.metadata();
-  // Open Library answers a missing cover with a 1x1 image rather than a 404.
-  if (!meta.width || meta.width < 40) return null;
+  // Open Library answers a missing cover with a 1x1 image rather than a 404, and has some of Amazon's
+  // "No image available", 60x40.
+  if (!meta.width || meta.width < 40 || meta.height < 60) return null;
   return img.rotate().resize({ width: WIDTH, withoutEnlargement: true }).webp({ quality: 78, effort: 5 }).toBuffer();
 }
 
@@ -48,8 +53,8 @@ async function pool(items, n, fn) {
 
 /**
  * Store every cover the books need that covers/ lacks, most-rated books first, until the
- * budget runs out. Open Library is asked three at a time (each answer takes a second or more),
- * Goodreads one page at a time. Caches: 'gr-covers' { goodreadsId: { img } | { none } } and
+ * budget runs out. Open Library is asked three at a time (each answer takes a second or more), then
+ * Goodreads, for what that left without one, a page at a time. Caches: 'gr-covers' { goodreadsId: { img } | { none } } and
  * 'cover-misses' { stem: when }, a source that had nothing usable, asked again after 60 days (one
  * whose server failed, after a week: Open Library's storage answers a few covers with errors only).
  */
@@ -58,8 +63,11 @@ export async function storeCovers(books, { budgetMin = 60 } = {}) {
   const grCovers = loadCache('gr-covers');
   // A book whose page the books step has read: its cover was on it.
   const pages = new Map(Object.values(loadCache('goodreads')).filter((g) => g.id && g.img).map((g) => [g.id, g.img]));
-  for (const b of books) if (!b.cover && b.gr && !grCovers[b.gr]?.img && pages.has(b.gr)) grCovers[b.gr] = { img: pages.get(b.gr), at: Date.now() };
   const misses = loadCache('cover-misses');
+  for (const stem of Object.keys(misses)) if (fs.existsSync(coverFile(stem))) delete misses[stem];   // it had one the next time
+  const wants = (b) => b.gr && fromGoodreads(b, misses);
+  const known = () => { for (const b of books) if (wants(b) && !grCovers[b.gr]?.img && pages.has(b.gr)) grCovers[b.gr] = { img: pages.get(b.gr), at: Date.now() }; };
+  known();
   const missed = (stem) => misses[stem] && misses[stem] > Date.now() - 60 * DAY;
   fs.mkdirSync(COVER_DIR, { recursive: true });
   const order = books.slice().sort((a, b) => (b.ratings || 0) - (a.ratings || 0));
@@ -73,21 +81,20 @@ export async function storeCovers(books, { budgetMin = 60 } = {}) {
     } catch (e) { log(`covers: ${stem}: ${e.message}`); misses[stem] = Date.now() - 53 * DAY; failed++; }
     if ((stored + failed) % 250 === 0) { saveCache('cover-misses', misses); log(`covers: ${stored} stored, ${failed} missing`); }
   };
-  const ol = order.filter((b) => b.cover && !fs.existsSync(coverFile(String(b.cover))) && !missed(String(b.cover)));
-  const gr = order.filter((b) => !b.cover && b.gr && !(grCovers[b.gr] && (grCovers[b.gr].none || fs.existsSync(coverFile('g' + b.gr)) || missed('g' + b.gr))));
-  log(`covers: ${ol.length} from Open Library and ${gr.length} from Goodreads to fetch`);
-  await Promise.all([
-    pool(ol, 3, (b) => keep(String(b.cover), `https://covers.openlibrary.org/b/id/${b.cover}-L.jpg`, 600)),
-    pool(gr, 1, async (b) => {
-      if (Date.now() > deadline) return;
-      if (!grCovers[b.gr]) {
-        let page = null;
-        try { page = await goodreadsById(b.gr); } catch (e) { log(`covers: goodreads ${b.gr}: ${e.message}`); return; }
-        grCovers[b.gr] = page && page.img ? { img: page.img, at: Date.now() } : { none: true, at: Date.now() };
-      }
-      if (grCovers[b.gr].img) await keep('g' + b.gr, grCovers[b.gr].img, 300);
-    }),
-  ]);
+  const ol = order.filter((b) => b.cover && coverStem(b, grCovers, misses) === String(b.cover) && !NOT_COVERS.has(String(b.cover)) && !fs.existsSync(coverFile(String(b.cover))) && !missed(String(b.cover)));
+  await pool(ol, 3, (b) => keep(String(b.cover), `https://covers.openlibrary.org/b/id/${b.cover}-L.jpg`, 600));
+  known();
+  const gr = order.filter((b) => wants(b) && !(grCovers[b.gr] && (grCovers[b.gr].none || fs.existsSync(coverFile('g' + b.gr)) || missed('g' + b.gr))));
+  log(`covers: ${ol.length} asked of Open Library, ${gr.length} of Goodreads`);
+  await pool(gr, 1, async (b) => {
+    if (Date.now() > deadline) return;
+    if (!grCovers[b.gr]) {
+      let page = null;
+      try { page = await goodreadsById(b.gr); } catch (e) { log(`covers: goodreads ${b.gr}: ${e.message}`); return; }
+      grCovers[b.gr] = page && page.img ? { img: page.img, at: Date.now() } : { none: true, at: Date.now() };
+    }
+    if (grCovers[b.gr].img) await keep('g' + b.gr, grCovers[b.gr].img, 300);
+  });
   saveCache('gr-covers', grCovers);
   saveCache('cover-misses', misses);
   log(`covers: ${stored} stored, ${failed} with nothing usable; ${fs.readdirSync(COVER_DIR).length} on file`);

@@ -697,9 +697,9 @@ const NOT_MANGA = new Set(['scott-pilgrims-precious-little-life-omalley', 'all-y
 
 /** Each book's cover kept with the site (covers/), named by its source; until there is one, the site asks Open Library. */
 export function setCoverFiles(rows) {
-  const grCovers = loadCache('gr-covers'), colours = loadCache('cover-colours');
+  const grCovers = loadCache('gr-covers'), misses = loadCache('cover-misses'), colours = loadCache('cover-colours');
   for (const r of rows) {
-    const stem = coverStem(r, grCovers);
+    const stem = coverStem(r, grCovers, misses);
     // A cover not kept yet (a new edition's, say) leaves the one the book had standing in.
     r.cv = stem && fs.existsSync(coverFile(stem)) ? stem : r.cv && fs.existsSync(coverFile(r.cv)) ? r.cv : null;
     // Its average colour, shown while the picture loads.
